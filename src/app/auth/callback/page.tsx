@@ -23,11 +23,11 @@ export default function AuthCallback() {
       const refresh_token = hash.get("refresh_token");
       if (access_token && refresh_token) {
         const { error } = await supabase.auth.setSession({ access_token, refresh_token });
-        return error ? setMessage("This link has expired. Ask for a new one.") : go();
+        return error ? setMessage("This link has expired or was already used. Please ask for a new one.") : go();
       }
       if (code) {
         const { error } = await supabase.auth.exchangeCodeForSession(code);
-        return error ? setMessage("This link didn't work. Open it on the same phone or computer you requested it from, or ask for a new one.") : go();
+        return error ? setMessage("This link has expired or was already used. Please ask for a new one.") : go();
       }
       const err = hash.get("error_description") ?? url.searchParams.get("error_description");
       setMessage(err ? `${err}. Ask for a new link.` : "Nothing to sign in with. Ask for a new link.");
