@@ -35,3 +35,23 @@ export async function clearUnavailable(day: string) {
   await supabase.from("availability").delete().eq("profile_id", me.id).eq("day", day);
   revalidatePath("/me");
 }
+
+export async function respondToShift(shiftId: string, accept: boolean) {
+  await getMe();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("respond_to_shift", { p_shift: shiftId, p_accept: accept });
+  if (error) throw new Error(error.message);
+  revalidatePath("/me");
+}
+
+export async function requestRelease(shiftId: string, form: FormData) {
+  await getMe();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("request_release", {
+    p_shift: shiftId,
+    p_reason: (form.get("reason") ?? "").toString(),
+    p_note: (form.get("note") ?? "").toString(),
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/me");
+}

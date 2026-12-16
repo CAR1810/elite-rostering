@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
+import { replyOf } from "@/lib/replies";
 import PushSetup from "@/components/PushSetup";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
 
@@ -44,24 +45,32 @@ export default async function Dashboard() {
 
   const liveFrom = new Date(Date.now() - 16 * 3600000).toISOString();
   const liveTo = new Date(Date.now() + 2 * 3600000).toISOString();
-  const [{ data: todays }, { data: upcoming }, { data: pending }, { data: staff }, { data: certs }, { data: submitted }, { data: unchecked }, { data: live }] = await Promise.all([
-    supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, status, sites(name), positions(name), shift_applications(status, profiles(first_name, last_name, phone))")
+  const [{ data: todays }, { data: upcoming }, { data: pending }, { data: staff }, { data: certs }, { data: submitted }, { data: unchecked }, { data: live }, { data: replies }] = await Promise.all([
+    supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, status, sites(name), positions(name), shift_applications(status, response, release_reason, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone))")
       .gte("starts_at", dayStart).lt("starts_at", dayEnd).neq("status", "cancelled").order("starts_at"),
-    supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, sites(name), positions(name), shift_applications(status)")
+    supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, sites(name), positions(name), shift_applications(status, response)")
       .eq("status", "open").gte("starts_at", new Date().toISOString()).lt("starts_at", weekEnd).order("starts_at"),
-    supabase.from("shift_applications").select("shift_id, profiles(first_name, last_name), shifts!inner(starts_at, status, sites(name))")
+    supabase.from("shift_applications").select("shift_id, profiles!shift_applications_profile_id_fkey(first_name, last_name), shifts!inner(starts_at, status, sites(name))")
       .eq("status", "applied").gte("shifts.starts_at", new Date().toISOString()),
-    supabase.from("profiles").select("id, first_name, last_name, active, profile_positions(positions(requires_sia)), sia_licences(expires_on, verified_on), vetting_files(status, conditional_until, rtw_expires_on, approved_on, last_rescreened_on), push_subscriptions(id)")
+    supabase.from("profiles").select("id, first_name, last_name, active, profile_positions(positions(requires_sia)), sia_licences!sia_licences_profile_id_fkey(expires_on, verified_on), vetting_files!vetting_files_profile_id_fkey(status, conditional_until, rtw_expires_on, approved_on, last_rescreened_on), push_subscriptions(id)")
       .eq("active", true),
     supabase.from("staff_certificates").select("name, expires_on, profiles!inner(id, first_name, last_name, active)")
       .lte("expires_on", in60).eq("profiles.active", true).order("expires_on"),
-    supabase.from("vetting_files").select("submitted_on, profiles!inner(id, first_name, last_name)")
+    supabase.from("vetting_files").select("submitted_on, profiles!vetting_files_profile_id_fkey!inner(id, first_name, last_name)")
       .not("submitted_on", "is", null).in("status", ["not_started", "in_progress"]).order("submitted_on"),
-    supabase.from("sia_licences").select("profile_id, profiles!inner(id, first_name, last_name)").is("verified_on", null),
+    supabase.from("sia_licences").select("profile_id, profiles!sia_licences_profile_id_fkey!inner(id, first_name, last_name)").is("verified_on", null),
     supabase.from("shift_applications")
-      .select("profile_id, shift_id, profiles(first_name, last_name, phone), shifts!inner(id, starts_at, ends_at, status, sites(name))")
-      .eq("status", "confirmed").neq("shifts.status", "cancelled").gte("shifts.ends_at", liveFrom).lte("shifts.starts_at", liveTo),
+      .select("profile_id, shift_id, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone), shifts!inner(id, starts_at, ends_at, status, sites(name))")
+      .eq("status", "confirmed").neq("response", "declined").neq("shifts.status", "cancelled").gte("shifts.ends_at", liveFrom).lte("shifts.starts_at", liveTo),
+    supabase.from("shift_applications")
+      .select("shift_id, profile_id, status, response, responded_at, release_reason, release_note, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name), shifts!inner(starts_at, ends_at, status, sites(name))")
+      .eq("status", "confirmed").neq("shifts.status", "cancelled").gte("shifts.ends_at", new Date().toISOString())
+      .or("response.eq.declined,response.eq.pending,release_requested_at.not.is.null"),
   ]);
+  const toAct = (replies ?? []).filter((a: Row) => a.response === "declined" || a.release_requested_at)
+    .sort((a: Row, b: Row) => a.shifts.starts_at.localeCompare(b.shifts.starts_at));
+  const awaiting = (replies ?? []).filter((a: Row) => a.response === "pending" && !a.release_requested_at)
+    .sort((a: Row, b: Row) => a.shifts.starts_at.localeCompare(b.shifts.starts_at));
   const liveIds = [...new Set((live ?? []).map((l: Row) => l.shift_id))];
   const { data: att } = liveIds.length ? await supabase.from("attendance").select("shift_id, profile_id, clock_in_at, clock_out_at").in("shift_id", liveIds) : { data: [] };
   const attOf = (l: Row) => (att ?? []).find((a) => a.shift_id === l.shift_id && a.profile_id === l.profile_id);
@@ -105,7 +114,7 @@ export default async function Dashboard() {
   sia.sort((a, b) => a.sort.localeCompare(b.sort));
   vetting.sort((a, b) => a.sort.localeCompare(b.sort));
 
-  const confirmedCount = (s: Row) => s.shift_applications.filter((a: Row) => a.status === "confirmed").length;
+  const confirmedCount = (s: Row) => s.shift_applications.filter((a: Row) => a.status === "confirmed" && a.response !== "declined").length;
 
   return (
     <div className="space-y-6">
@@ -150,10 +159,11 @@ export default async function Dashboard() {
         <p className="text-xs text-slate-500">Managers get a push notification when someone is 10 minutes late, if notifications are on for this device.</p>
       </section>
 
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
         <Tile label="Staff submissions to check" value={toCheck.size} tone={toCheck.size ? "amber" : "green"} href="#tocheck" />
         <Tile label="Shifts today" value={(todays ?? []).length} tone="slate" href="#today" />
         <Tile label="Not covered, next 7 days" value={(upcoming ?? []).length} tone={(upcoming ?? []).length ? "red" : "green"} href="#uncovered" />
+        <Tile label="Declines and release requests" value={toAct.length} tone={toAct.length ? "red" : "green"} href="#replies" />
         <Tile label="Applications to review" value={(pending ?? []).length} tone={(pending ?? []).length ? "amber" : "green"} href="#pending" />
         <Tile label="SIA licence issues" value={sia.length} tone={sia.some((s) => s.tone === "red") ? "red" : sia.length ? "amber" : "green"} href="#sia" />
         <Tile label="Certificate expiries" value={(certs ?? []).length} tone={(certs ?? []).length ? "amber" : "green"} href="#certs" />
@@ -171,13 +181,22 @@ export default async function Dashboard() {
 
         <Panel id="today" title="Today's shifts" count={(todays ?? []).length} empty="No shifts today.">
           {(todays ?? []).map((s: Row) => {
-            const conf = s.shift_applications.filter((a: Row) => a.status === "confirmed");
+            const booked = s.shift_applications.filter((a: Row) => a.status === "confirmed");
+            const conf = booked.filter((a: Row) => a.response !== "declined");
             const short = conf.length < s.officers_needed;
             return (
               <li key={s.id} className="py-2">
                 <Link href={`/shifts/${s.id}`} className="font-medium underline">{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} · {s.sites?.name}</Link>
                 <span className={short ? "text-red-600 ml-2" : "text-green-700 ml-2"}>{conf.length}/{s.officers_needed}</span>
-                <div className="text-slate-600">{s.positions?.name}{conf.length ? ": " + conf.map((a: Row) => `${name(a.profiles)}${a.profiles.phone ? ` (${a.profiles.phone})` : ""}`).join(", ") : ""}</div>
+                <div className="text-slate-600">{s.positions?.name}</div>
+                {booked.map((a: Row, i: number) => {
+                  const rep = replyOf(a);
+                  return (
+                    <div key={i} className="text-slate-700">
+                      {name(a.profiles)}{a.profiles.phone ? ` (${a.profiles.phone})` : ""}{rep && <span className={`ml-2 ${rep.cls}`}>{rep.text}</span>}
+                    </div>
+                  );
+                })}
               </li>
             );
           })}
@@ -190,6 +209,21 @@ export default async function Dashboard() {
               <span className="text-red-600 whitespace-nowrap">{confirmedCount(s)}/{s.officers_needed}{s.shift_applications.some((a: Row) => a.status === "applied") ? " · applicants" : ""}</span>
             </li>
           ))}
+        </Panel>
+
+        <Panel id="replies" title="Staff replies to booked shifts" count={toAct.length + awaiting.length} empty="No declines, release requests or unanswered bookings.">
+          {[...toAct, ...awaiting].map((a: Row) => {
+            const rep = replyOf(a)!;
+            return (
+              <li key={a.shift_id + a.profile_id} className="py-2">
+                <div className="flex justify-between gap-2">
+                  <Link href={`/shifts/${a.shift_id}`} className="underline">{name(a.profiles)} · {a.shifts.sites?.name}, {fmtDay(a.shifts.starts_at)} {fmtTime(a.shifts.starts_at)}</Link>
+                  <span className={`${rep.cls} text-right`}>{rep.text}</span>
+                </div>
+                {a.release_note && <div className="text-slate-600">&quot;{a.release_note}&quot;</div>}
+              </li>
+            );
+          })}
         </Panel>
 
         <Panel id="pending" title="Applications waiting for a decision" count={(pending ?? []).length} empty="Nothing to review.">

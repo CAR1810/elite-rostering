@@ -89,7 +89,7 @@ export async function decide(shiftId: string, profileId: string, status: "confir
   const me = await requireManager();
   const supabase = await createClient();
   const { error } = await supabase.from("shift_applications")
-    .update({ status, decided_at: new Date().toISOString(), decided_by: me.id })
+    .update({ status, decided_at: new Date().toISOString(), decided_by: me.id, ...(status === "confirmed" ? { response: "accepted" } : {}) })
     .eq("shift_id", shiftId).eq("profile_id", profileId);
   if (error) throw new Error(error.message);
   const summary = await shiftSummary(shiftId);
@@ -139,10 +139,26 @@ export async function assignStaff(shiftId: string, form: FormData) {
     shift_id: shiftId, profile_id: profileId, status: "confirmed",
     decided_at: new Date().toISOString(), decided_by: me.id, assigned_manually: true,
     override_reason: problems.length ? `${reason} [Overrode: ${problems.join("; ")}]` : reason,
+    response: "pending", responded_at: null, release_reason: null, release_note: null, release_requested_at: null,
   }, { onConflict: "shift_id,profile_id" });
   if (error) throw new Error(error.message);
   await supabase.from("shift_offers").upsert({ shift_id: shiftId, profile_id: profileId }, { onConflict: "shift_id,profile_id", ignoreDuplicates: true });
   await sendPush([profileId!], "You've been booked on a shift", await shiftSummary(shiftId), "/me");
   revalidatePath(`/shifts/${shiftId}`);
   redirect(`/shifts/${shiftId}?assign=assigned`);
+}
+
+export async function decideRelease(shiftId: string, profileId: string, approve: boolean) {
+  const me = await requireManager();
+  const supabase = await createClient();
+  const { error } = await supabase.from("shift_applications")
+    .update(approve
+      ? { status: "withdrawn", decided_at: new Date().toISOString(), decided_by: me.id }
+      : { release_reason: null, release_note: null, release_requested_at: null })
+    .eq("shift_id", shiftId).eq("profile_id", profileId);
+  if (error) throw new Error(error.message);
+  await sendPush([profileId], approve ? "Release approved" : "Release not approved",
+    approve ? `You've been released from: ${await shiftSummary(shiftId)}` : `Please still attend: ${await shiftSummary(shiftId)}. Call the office if there's a problem.`, "/me");
+  revalidatePath(`/shifts/${shiftId}`);
+  revalidatePath("/dashboard");
 }

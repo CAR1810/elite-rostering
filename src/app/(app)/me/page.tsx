@@ -4,7 +4,9 @@ import { VAPID_PUBLIC_KEY } from "@/lib/push";
 import { fmtDay, fmtTime, hoursBetween, londonDate } from "@/lib/time";
 import PushSetup from "@/components/PushSetup";
 import ClockButton from "@/components/ClockButton";
-import { applyForShift, clearUnavailable, setUnavailable, withdraw } from "./actions";
+import { applyForShift, clearUnavailable, requestRelease, respondToShift, setUnavailable, withdraw } from "./actions";
+
+const RELEASE_LABEL: Record<string, string> = { sickness: "Sickness", holiday: "Holiday", no_longer_available: "No longer available" };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any;
@@ -34,7 +36,7 @@ export default async function MyPage() {
 
   const [{ data: offers }, { data: apps }, { data: sia }, { data: unavailable }, { data: attendance }] = await Promise.all([
     supabase.from("shift_offers").select("shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", now),
-    supabase.from("shift_applications").select("status, shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", recent),
+    supabase.from("shift_applications").select("status, response, release_reason, release_requested_at, shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", recent),
     supabase.from("sia_licences").select("licence_number, licence_type, expires_on").eq("profile_id", me.id).order("expires_on", { ascending: false }),
     supabase.from("availability").select("day, note").eq("profile_id", me.id).eq("available", false).gte("day", londonDate(new Date())).order("day"),
     supabase.from("attendance").select("shift_id, clock_in_at, clock_out_at").eq("profile_id", me.id),
@@ -47,7 +49,8 @@ export default async function MyPage() {
   const available = (offers ?? []).map((o: Row) => o.shifts)
     .filter((s: Row) => s.status === "open" && !["confirmed", "declined"].includes(statusOf.get(s.id) ?? ""))
     .sort((a: Row, b: Row) => a.starts_at.localeCompare(b.starts_at));
-  const mine = (apps ?? []).filter((a: Row) => a.status === "confirmed" && a.shifts.status !== "cancelled").map((a: Row) => a.shifts)
+  const mine = (apps ?? []).filter((a: Row) => a.status === "confirmed" && a.response !== "declined" && a.shifts.status !== "cancelled")
+    .map((a: Row) => ({ ...a.shifts, app: a }))
     .sort((a: Row, b: Row) => a.starts_at.localeCompare(b.starts_at));
   const latest = sia?.[0];
   const days = latest ? Math.round((Date.parse(latest.expires_on) - Date.now()) / 864e5) : null;
@@ -82,8 +85,37 @@ export default async function MyPage() {
         {mine.length === 0 && <p className="text-sm text-slate-500">No confirmed shifts yet.</p>}
         {mine.map((s: Row) => {
           const a = att.get(s.id);
+          const app = s.app;
+          if (app.response === "pending") {
+            return (
+              <ShiftCard key={s.id} s={s}>
+                <div className="font-medium text-blue-700">The office has booked you on this shift. Please accept or decline.</div>
+                <div className="flex gap-2 mt-1">
+                  <form action={respondToShift.bind(null, s.id, true)} className="grow"><button className="btn w-full">Accept</button></form>
+                  <form action={respondToShift.bind(null, s.id, false)} className="grow"><button className="btn-secondary w-full">Decline</button></form>
+                </div>
+              </ShiftCard>
+            );
+          }
           return (
             <ShiftCard key={s.id} s={s}>
+              {app.release_requested_at ? (
+                <div className="text-amber-700 font-medium">You&apos;ve asked to be released ({RELEASE_LABEL[app.release_reason]}). Waiting for the office to reply.</div>
+              ) : !a?.clock_in_at && (
+                <details className="text-sm">
+                  <summary className="cursor-pointer underline text-slate-600">Can&apos;t make this shift?</summary>
+                  <form action={requestRelease.bind(null, s.id)} className="space-y-2 mt-2">
+                    <select name="reason" required className="input" defaultValue="">
+                      <option value="" disabled>Choose a reason</option>
+                      <option value="sickness">Sickness</option>
+                      <option value="holiday">Holiday</option>
+                      <option value="no_longer_available">No longer available</option>
+                    </select>
+                    <input name="note" placeholder="Anything the office should know (optional)" className="input" />
+                    <button className="btn-secondary w-full">Ask to be released</button>
+                  </form>
+                </details>
+              )}
               {a?.clock_in_at && <div className="text-green-700">Clocked in {new Date(a.clock_in_at).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" })}{a.clock_out_at && `, out ${new Date(a.clock_out_at).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" })}`}</div>}
               {canClock(s) && !a?.clock_in_at && nowMs <= Date.parse(s.ends_at) && <ClockButton shiftId={s.id} profileId={me.id} siteName={s.sites?.name ?? ""} action="in" />}
               {canClock(s) && a?.clock_in_at && !a?.clock_out_at && <ClockButton shiftId={s.id} profileId={me.id} siteName={s.sites?.name ?? ""} action="out" />}

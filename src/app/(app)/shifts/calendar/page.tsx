@@ -27,7 +27,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const supabase = await createClient();
   let q = supabase.from("shifts")
-    .select("id, starts_at, ends_at, officers_needed, status, site_id, sites(name), shift_applications(status)")
+    .select("id, starts_at, ends_at, officers_needed, status, site_id, sites(name), shift_applications(status, response)")
     .gte("starts_at", londonToUtc(gridStart, "00:00").toISOString())
     .lt("starts_at", londonToUtc(addDays(gridStart, weeks * 7), "00:00").toISOString())
     .order("starts_at");
@@ -79,7 +79,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               <div className="space-y-0.5">
                 {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                 {list.slice(0, 4).map((s: any) => {
-                  const filled = s.shift_applications.filter((a: { status: string }) => a.status === "confirmed").length;
+                  const filled = s.shift_applications.filter((a: { status: string; response: string }) => a.status === "confirmed" && a.response !== "declined").length;
                   return (
                     <Link key={s.id} href={`/shifts/${s.id}`} className="flex items-center gap-1 truncate hover:underline">
                       <span className={`w-2 h-2 shrink-0 rounded-full ${DOT[s.status]}`} />

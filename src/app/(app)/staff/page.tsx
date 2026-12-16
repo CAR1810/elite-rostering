@@ -21,7 +21,7 @@ export default async function StaffPage() {
   const supabase = await createClient();
   const { data: staff } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, role, phone, active, photo_path, date_of_birth, profile_positions(positions(name)), sia_licences(expires_on), vetting_files(status, id_document_paths, proof_of_address_paths, rtw_document_paths, rtw_share_code, declaration_signed_on), address_history(from_date, to_date), history_entries(kind, from_date, to_date, gap_explanation), staff_certificates(id)")
+    .select("id, first_name, last_name, role, phone, active, photo_path, date_of_birth, profile_positions(positions(name)), sia_licences!sia_licences_profile_id_fkey(expires_on), vetting_files!vetting_files_profile_id_fkey(status, id_document_paths, proof_of_address_paths, rtw_document_paths, rtw_share_code, declaration_signed_on), address_history(from_date, to_date), history_entries(kind, from_date, to_date, gap_explanation), staff_certificates(id)")
     .order("last_name");
   const { data: bankIds } = await supabase.rpc("staff_with_bank");
   const banked = new Set(((bankIds ?? []) as { profile_id: string }[]).map((b) => b.profile_id));

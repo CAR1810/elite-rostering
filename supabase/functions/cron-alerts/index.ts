@@ -3,6 +3,7 @@
 // - officers and all managers an alert when someone hasn't clocked in 10 minutes after the start
 // - managers an alert when a shift starting in the next 12 hours still isn't filled
 // - officers and managers SIA licence expiry alerts at 90, 30 and 7 days (daytime only)
+// - managers an alert when an officer declines a booked shift or asks to be released
 // Each alert is sent once (private.alerts_sent). Protected by a shared secret header.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import postgres from "npm:postgres@3";
@@ -50,7 +51,7 @@ Deno.serve(async (req) => {
   const soon = await sql`
     select sa.shift_id, sa.profile_id, sh.starts_at, si.name as site
     from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
-    where sa.status = 'confirmed' and sh.status <> 'cancelled'
+    where sa.status = 'confirmed' and sa.response <> 'declined' and sh.status <> 'cancelled'
       and sh.starts_at between now() and now() + interval '2 hours'`;
   for (const r of soon) {
     if (await once(`remind:${r.shift_id}:${r.profile_id}`)) {
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
     from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
     join public.profiles p on p.id = sa.profile_id
     left join public.attendance a on a.shift_id = sa.shift_id and a.profile_id = sa.profile_id
-    where sa.status = 'confirmed' and sh.status <> 'cancelled' and a.clock_in_at is null
+    where sa.status = 'confirmed' and sa.response <> 'declined' and sh.status <> 'cancelled' and a.clock_in_at is null
       and sh.starts_at between now() - interval '6 hours' and now() - interval '10 minutes'
       and sh.ends_at > now()`;
   for (const r of late) {
@@ -80,7 +81,7 @@ Deno.serve(async (req) => {
   // 3. Unfilled shifts starting in the next 12 hours
   const unfilled = await sql`
     select sh.id, sh.starts_at, sh.officers_needed, si.name as site,
-      (select count(*) from public.shift_applications sa where sa.shift_id = sh.id and sa.status = 'confirmed')::int as filled
+      (select count(*) from public.shift_applications sa where sa.shift_id = sh.id and sa.status = 'confirmed' and sa.response <> 'declined')::int as filled
     from public.shifts sh join public.sites si on si.id = sh.site_id
     where sh.status = 'open' and sh.starts_at between now() and now() + interval '12 hours'`;
   for (const r of unfilled) {
@@ -108,6 +109,29 @@ Deno.serve(async (req) => {
         await push(managers, "SIA licence expiring", `${r.first_name} ${r.last_name}'s SIA licence ${when}.`, `/staff/${r.profile_id}`);
         log.push(`sia ${r.id} ${threshold}`);
       }
+    }
+  }
+
+  // 5. Officer declined a booked shift, or asked to be released
+  const RELEASE: Record<string, string> = { sickness: "sickness", holiday: "holiday", no_longer_available: "no longer available" };
+  const replies = await sql`
+    select sa.shift_id, sa.profile_id, sa.response, sa.responded_at, sa.release_reason, sa.release_note, sa.release_requested_at,
+      sh.starts_at, si.name as site, p.first_name, p.last_name
+    from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
+    join public.profiles p on p.id = sa.profile_id
+    where sa.status = 'confirmed' and sh.status <> 'cancelled' and sh.ends_at > now()
+      and ((sa.response = 'declined' and sa.responded_at > now() - interval '1 day')
+        or sa.release_requested_at > now() - interval '1 day')`;
+  for (const r of replies) {
+    const who = `${r.first_name} ${r.last_name}`.trim();
+    const where = `${r.site}, ${day(r.starts_at)} ${time(r.starts_at)}`;
+    if (r.response === "declined" && await once(`declined:${r.shift_id}:${r.profile_id}:${new Date(r.responded_at).getTime()}`)) {
+      await push(managers, "Shift declined", `${who} declined ${where}. The shift needs covering.`, `/shifts/${r.shift_id}`);
+      log.push(`declined ${r.profile_id}`);
+    }
+    if (r.release_requested_at && r.response !== "declined" && await once(`release:${r.shift_id}:${r.profile_id}:${new Date(r.release_requested_at).getTime()}`)) {
+      await push(managers, "Release requested", `${who} asked to be released from ${where} (${RELEASE[r.release_reason] ?? r.release_reason})${r.release_note ? `: ${r.release_note}` : ""}.`, `/shifts/${r.shift_id}`);
+      log.push(`release ${r.profile_id}`);
     }
   }
 

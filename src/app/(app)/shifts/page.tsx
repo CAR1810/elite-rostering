@@ -20,7 +20,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
 
   const [{ data: shifts }, { data: sites }, { data: positions }] = await Promise.all([
     supabase.from("shifts")
-      .select("id, starts_at, ends_at, officers_needed, status, sites(name, clients(name)), positions(name), shift_applications(status, profiles(first_name, last_name))")
+      .select("id, starts_at, ends_at, officers_needed, status, sites(name, clients(name)), positions(name), shift_applications(status, response, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
       .gte("starts_at", from).lt("starts_at", to).order("starts_at"),
     supabase.from("sites").select("id, name, clients(name)").eq("active", true).order("name"),
     supabase.from("positions").select("id, name").order("name"),
@@ -51,7 +51,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
             <div className="text-sm font-semibold">{fmtDay(d)}</div>
             {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
             {byDay(d).map((s: any) => {
-              const confirmed = s.shift_applications.filter((a: { status: string }) => a.status === "confirmed");
+              const confirmed = s.shift_applications.filter((a: { status: string; response: string }) => a.status === "confirmed" && a.response !== "declined");
               const applied = s.shift_applications.filter((a: { status: string }) => a.status === "applied").length;
               return (
                 <Link key={s.id} href={`/shifts/${s.id}`} className={`block rounded-lg border p-2 text-xs ${STATUS_STYLE[s.status]}`}>

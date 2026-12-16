@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDay, fmtTime, hoursBetween } from "@/lib/time";
-import { assignStaff, cancelShift, decide, sendOffers } from "../actions";
+import { assignStaff, cancelShift, decide, decideRelease, sendOffers } from "../actions";
+import { replyOf } from "@/lib/replies";
 
 type Shift = { id: string; starts_at: string; ends_at: string };
 
@@ -34,7 +35,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
   const [{ data: eligible }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }] = await Promise.all([
     supabase.rpc("eligible_officers", { p_shift: id }),
     supabase.from("shift_offers").select("profile_id, sent_at").eq("shift_id", id),
-    supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, profiles(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
+    supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
     supabase.from("profiles").select("id, first_name, last_name").eq("active", true).order("last_name"),
     supabase.from("attendance").select("*").eq("shift_id", id),
   ]);
@@ -56,7 +57,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
   const otherShifts = (pid: string) => (nearby ?? []).filter((n: any) => n.profile_id === pid && n.shifts.status !== "cancelled").map((n: any) => n.shifts as Shift);
 
   const offeredIds = new Set((offers ?? []).map((o) => o.profile_id));
-  const confirmed = (apps ?? []).filter((a) => a.status === "confirmed").length;
+  const confirmed = (apps ?? []).filter((a) => a.status === "confirmed" && a.response !== "declined").length;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const s: any = shift;
 
@@ -80,8 +81,8 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
       )}
 
       <section className="card space-y-3">
-        <h2 className="font-semibold">Applications</h2>
-        {(apps ?? []).length === 0 && <p className="text-sm text-slate-500">No one has applied yet.</p>}
+        <h2 className="font-semibold">Staff on this shift</h2>
+        {(apps ?? []).length === 0 && <p className="text-sm text-slate-500">No one is booked or has applied yet.</p>}
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
         {(apps ?? []).map((a: any) => {
           const warnings = warningsFor(s, otherShifts(a.profile_id));
@@ -89,9 +90,19 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
             <div key={a.profile_id} className="border rounded-lg p-3 text-sm flex flex-wrap items-center gap-3">
               <div className="grow">
                 <b>{a.profiles.first_name} {a.profiles.last_name}</b> {a.profiles.phone && <span className="text-slate-500">· {a.profiles.phone}</span>}
-                <div className="text-slate-500">{a.assigned_manually ? "Assigned by a manager" : `Applied ${fmtDay(a.applied_at)} ${fmtTime(a.applied_at)}`} · {a.status}</div>
+                <div className="text-slate-500">{a.assigned_manually ? "Assigned by a manager" : `Applied ${fmtDay(a.applied_at)} ${fmtTime(a.applied_at)}`} · {({ applied: "Applied, needs your decision", confirmed: "Booked", declined: "Not chosen", withdrawn: "Withdrawn" } as Record<string, string>)[a.status]}</div>
+                {replyOf(a) && <div className={replyOf(a)!.cls}>{replyOf(a)!.text}{a.responded_at && a.response !== "pending" && !a.release_requested_at ? ` · ${fmtDay(a.responded_at)} ${fmtTime(a.responded_at)}` : ""}</div>}
+                {a.status === "confirmed" && a.release_requested_at && (
+                  <div className="text-amber-800">
+                    Asked {fmtDay(a.release_requested_at)} {fmtTime(a.release_requested_at)}{a.release_note ? `: "${a.release_note}"` : ""}
+                    <div className="flex gap-2 mt-1">
+                      <form action={decideRelease.bind(null, id, a.profile_id, true)}><button className="btn">Approve release</button></form>
+                      <form action={decideRelease.bind(null, id, a.profile_id, false)}><button className="btn-secondary">Refuse</button></form>
+                    </div>
+                  </div>
+                )}
                 {a.override_reason && <div className="text-slate-600">Manager&apos;s comment: {a.override_reason}</div>}
-                {a.status === "confirmed" && (() => {
+                {a.status === "confirmed" && a.response !== "declined" && (() => {
                   const at = attFor(a.profile_id);
                   return (
                     <div className="flex flex-wrap gap-4 mt-1">
