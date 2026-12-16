@@ -1,0 +1,252 @@
+import { notFound } from "next/navigation";
+import { requireManager } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { checklist, findGaps } from "@/lib/vetting";
+import { addAddress, addHistory, addSia, saveBank, saveVetting, updateReference, updateStaff } from "../actions";
+
+const uk = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
+
+function Field({ label, name, type = "text", value }: { label: string; name: string; type?: string; value?: unknown }) {
+  return (
+    <div>
+      <label className="label">{label}</label>
+      <input name={name} type={type} defaultValue={(value as string) ?? ""} className="input" />
+    </div>
+  );
+}
+
+export default async function StaffDetail({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const me = await requireManager();
+  const supabase = await createClient();
+
+  const [{ data: p }, { data: positions }, { data: mine }, { data: sia }, { data: vetting }, { data: addresses }, { data: history }, { data: bank }] =
+    await Promise.all([
+      supabase.from("profiles").select("*").eq("id", id).maybeSingle(),
+      supabase.from("positions").select("id, name, requires_sia").order("name"),
+      supabase.from("profile_positions").select("position_id").eq("profile_id", id),
+      supabase.from("sia_licences").select("*").eq("profile_id", id).order("expires_on", { ascending: false }),
+      supabase.from("vetting_files").select("*").eq("profile_id", id).maybeSingle(),
+      supabase.from("address_history").select("*").eq("profile_id", id).order("from_date", { ascending: false }),
+      supabase.from("history_entries").select("*, reference_requests(*)").eq("profile_id", id).order("from_date", { ascending: false }),
+      me.role === "admin" ? supabase.from("bank_details").select("*").eq("profile_id", id).maybeSingle() : Promise.resolve({ data: null }),
+    ]);
+  if (!p) notFound();
+
+  const myPositions = new Set((mine ?? []).map((m) => m.position_id));
+  const requiresSia = (positions ?? []).some((pos) => myPositions.has(pos.id) && pos.requires_sia);
+  const today = new Date().toISOString().slice(0, 10);
+  const hasValidSia = (sia ?? []).some((l) => l.expires_on >= today && l.verified_on);
+  const refs = (history ?? []).flatMap((h) => h.reference_requests ?? []);
+  const outstanding = refs.filter((r: { status: string }) => r.status !== "received").length;
+  const list = checklist(vetting, { addresses: addresses ?? [], history: history ?? [], referencesOutstanding: outstanding, hasValidSia, requiresSia });
+  const gaps = findGaps(history ?? []);
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold">{p.first_name} {p.last_name}</h1>
+
+      {/* BS 7858 checklist */}
+      <section className="card space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold">BS 7858 vetting checklist</h2>
+          <span className="text-sm">{list.done} of {list.total} done · status: <b>{vetting?.status?.replace("_", " ") ?? "not started"}</b></span>
+        </div>
+        <ul className="grid sm:grid-cols-2 gap-1 text-sm">
+          {list.items.map((i) => (
+            <li key={i.key} className={i.done ? "text-green-700" : "text-slate-600"}>{i.done ? "✓" : "○"} {i.label}</li>
+          ))}
+        </ul>
+        {gaps.length > 0 && (
+          <div className="text-sm text-amber-700">
+            Unexplained gaps over 31 days in the last 5 years:{" "}
+            {gaps.map((g) => `${g.from.toLocaleDateString("en-GB")} to ${g.to.toLocaleDateString("en-GB")} (${g.days} days)`).join("; ")}.
+            Add the employment, education or a gap entry with an explanation.
+          </div>
+        )}
+      </section>
+
+      {/* Details */}
+      <form action={updateStaff.bind(null, id)} className="card space-y-4">
+        <h2 className="font-semibold">Details</h2>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Field label="First name" name="first_name" value={p.first_name} />
+          <Field label="Last name" name="last_name" value={p.last_name} />
+          <Field label="Previous names (comma separated)" name="previous_names" value={(p.previous_names ?? []).join(", ")} />
+          <Field label="Email" name="email" type="email" value={p.email} />
+          <Field label="Phone" name="phone" value={p.phone} />
+          <Field label="Date of birth" name="date_of_birth" type="date" value={p.date_of_birth} />
+          <Field label="Home postcode" name="postcode" value={p.postcode} />
+          <Field label="Hourly rate (£)" name="default_hourly_rate" type="number" value={p.default_hourly_rate} />
+          <div>
+            <label className="label">Access</label>
+            <select name="role" defaultValue={p.role} className="input">
+              <option value="officer">Officer</option><option value="manager">Manager</option><option value="admin">Admin</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <span className="label">Roles they can work</span>
+          <div className="flex flex-wrap gap-4 text-sm">
+            {(positions ?? []).map((pos) => (
+              <label key={pos.id} className="flex items-center gap-2">
+                <input type="checkbox" name="positions" value={pos.id} defaultChecked={myPositions.has(pos.id)} />
+                {pos.name}{pos.requires_sia ? " (SIA)" : ""}
+              </label>
+            ))}
+          </div>
+        </div>
+        <div><label className="label">Notes</label><textarea name="notes" defaultValue={p.notes ?? ""} className="input" rows={2} /></div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={p.active} /> Active</label>
+        <p className="text-xs text-slate-500">{p.user_id ? "Has signed in." : "Hasn't signed in yet. They can sign in with the email above."}</p>
+        <button className="btn">Save details</button>
+      </form>
+
+      {/* SIA */}
+      <section className="card space-y-3">
+        <h2 className="font-semibold">SIA licences</h2>
+        <table className="w-full text-sm">
+          <thead className="text-left"><tr><th>Number</th><th>Type</th><th>Expires</th><th>Verified on register</th></tr></thead>
+          <tbody>
+            {(sia ?? []).map((l) => (
+              <tr key={l.id} className="border-t">
+                <td className="py-1">{l.licence_number.replace(/(\d{4})(?=\d)/g, "$1 ")}</td><td>{l.licence_type}</td>
+                <td className={l.expires_on < today ? "text-red-600" : ""}>{uk(l.expires_on)}</td><td>{uk(l.verified_on)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <form action={addSia.bind(null, id)} className="grid sm:grid-cols-5 gap-2 items-end">
+          <Field label="16-digit licence number" name="licence_number" />
+          <div>
+            <label className="label">Type</label>
+            <select name="licence_type" className="input">
+              <option>Door Supervisor</option><option>Security Guard</option><option>Public Space Surveillance (CCTV)</option>
+              <option>Close Protection</option><option>Key Holding</option><option>Cash and Valuables in Transit</option>
+            </select>
+          </div>
+          <Field label="Expiry date" name="expires_on" type="date" />
+          <Field label="Checked on SIA register" name="verified_on" type="date" />
+          <button className="btn">Add licence</button>
+        </form>
+        <p className="text-xs text-slate-500">Check licences at <a className="underline" href="https://www.gov.uk/check-a-private-security-licence" target="_blank">the SIA register</a>.</p>
+      </section>
+
+      {/* Address history */}
+      <section className="card space-y-3">
+        <h2 className="font-semibold">Address history (5 years)</h2>
+        <ul className="text-sm space-y-1">
+          {(addresses ?? []).map((a) => <li key={a.id}>{a.address}, {a.postcode} · {uk(a.from_date)} to {a.to_date ? uk(a.to_date) : "now"}</li>)}
+        </ul>
+        <form action={addAddress.bind(null, id)} className="grid sm:grid-cols-5 gap-2 items-end">
+          <div className="sm:col-span-2"><Field label="Address" name="address" /></div>
+          <Field label="Postcode" name="postcode" />
+          <Field label="From" name="from_date" type="date" />
+          <Field label="To (blank if current)" name="to_date" type="date" />
+          <button className="btn sm:col-start-5">Add address</button>
+        </form>
+      </section>
+
+      {/* Employment and education history */}
+      <section className="card space-y-3">
+        <h2 className="font-semibold">Employment, education and gaps (5 years)</h2>
+        <div className="space-y-2">
+          {(history ?? []).map((h) => {
+            const ref = (h.reference_requests ?? [])[0];
+            return (
+              <div key={h.id} className="border rounded-lg p-3 text-sm space-y-2">
+                <div><b>{h.kind === "gap" ? "Gap" : h.organisation}</b> {h.job_title && `· ${h.job_title}`} · {uk(h.from_date)} to {h.to_date ? uk(h.to_date) : "now"}</div>
+                {h.reason_for_leaving && <div>Reason for leaving: {h.reason_for_leaving}</div>}
+                {h.gap_explanation && <div>Explanation: {h.gap_explanation}</div>}
+                {h.referee_email && <div>Referee: {h.referee_name} · {h.referee_email} {h.referee_phone}</div>}
+                {ref && (
+                  <form action={updateReference.bind(null, id, ref.id)} className="flex flex-wrap gap-2 items-end">
+                    <div>
+                      <label className="label">Verification</label>
+                      <select name="status" defaultValue={ref.status} className="input">
+                        <option value="to_send">To send</option><option value="sent">Sent</option><option value="chased">Chased</option>
+                        <option value="received">Received / verified</option><option value="unable_to_verify">Unable to verify</option>
+                      </select>
+                    </div>
+                    <div className="grow"><Field label="Notes" name="response_notes" value={ref.response_notes} /></div>
+                    <button className="btn-secondary">Update</button>
+                  </form>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <form action={addHistory.bind(null, id)} className="grid sm:grid-cols-3 gap-2 items-end border-t pt-3">
+          <div>
+            <label className="label">Type</label>
+            <select name="kind" className="input">
+              <option value="employment">Employment</option><option value="self_employed">Self-employed</option>
+              <option value="education">Education</option><option value="gap">Gap (unemployed, travel, etc.)</option>
+            </select>
+          </div>
+          <Field label="Employer or school" name="organisation" />
+          <Field label="Job title" name="job_title" />
+          <Field label="From" name="from_date" type="date" />
+          <Field label="To (blank if current)" name="to_date" type="date" />
+          <Field label="Reason for leaving" name="reason_for_leaving" />
+          <Field label="Gap explanation" name="gap_explanation" />
+          <Field label="Referee name" name="referee_name" />
+          <Field label="Referee email" name="referee_email" type="email" />
+          <Field label="Referee phone" name="referee_phone" />
+          <button className="btn">Add entry</button>
+        </form>
+      </section>
+
+      {/* Checks */}
+      <form action={saveVetting.bind(null, id)} className="card space-y-4">
+        <h2 className="font-semibold">Checks and sign-off</h2>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <Field label="ID document seen (e.g. passport)" name="id_document_type" value={vetting?.id_document_type} />
+          <Field label="Right to work document" name="rtw_document_type" value={vetting?.rtw_document_type} />
+          <Field label="Share code" name="rtw_share_code" value={vetting?.rtw_share_code} />
+          <Field label="Right to work checked on" name="rtw_checked_on" type="date" value={vetting?.rtw_checked_on} />
+          <Field label="Right to work expires (if limited)" name="rtw_expires_on" type="date" value={vetting?.rtw_expires_on} />
+          <Field label="Basic DBS certificate number" name="dbs_certificate_number" value={vetting?.dbs_certificate_number} />
+          <Field label="DBS issued on" name="dbs_issued_on" type="date" value={vetting?.dbs_issued_on} />
+          <Field label="DBS result" name="dbs_result" value={vetting?.dbs_result} />
+          <Field label="Convictions declared by officer" name="convictions_declared" value={vetting?.convictions_declared} />
+          <Field label="Financial check on" name="financial_checked_on" type="date" value={vetting?.financial_checked_on} />
+          <Field label="Financial check result" name="financial_result" value={vetting?.financial_result} />
+          <Field label="Sanctions / PEP check on" name="sanctions_checked_on" type="date" value={vetting?.sanctions_checked_on} />
+          <Field label="Sanctions result" name="sanctions_result" value={vetting?.sanctions_result} />
+          <Field label="Consent signed on" name="consent_signed_on" type="date" value={vetting?.consent_signed_on} />
+          <Field label="Declaration signed on" name="declaration_signed_on" type="date" value={vetting?.declaration_signed_on} />
+          <Field label="Interview on" name="interview_on" type="date" value={vetting?.interview_on} />
+          <Field label="Conditional employment until" name="conditional_until" type="date" value={vetting?.conditional_until} />
+          <Field label="Last annual re-screen" name="last_rescreened_on" type="date" value={vetting?.last_rescreened_on} />
+        </div>
+        <div><label className="label">Interview notes</label><textarea name="interview_notes" defaultValue={vetting?.interview_notes ?? ""} className="input" rows={2} /></div>
+        <div className="flex items-end gap-3">
+          <div>
+            <label className="label">Screening status</label>
+            <select name="status" defaultValue={vetting?.status ?? "in_progress"} className="input">
+              <option value="not_started">Not started</option><option value="in_progress">In progress</option>
+              <option value="conditional">Conditional employment</option><option value="complete">Complete (signed off)</option>
+              <option value="failed">Failed</option>
+            </select>
+          </div>
+          <button className="btn">Save checks</button>
+        </div>
+        {vetting?.approved_on && <p className="text-xs text-slate-500">Signed off on {uk(vetting.approved_on)}.</p>}
+      </form>
+
+      {/* Bank details: admins only */}
+      {me.role === "admin" && (
+        <form action={saveBank.bind(null, id)} className="card space-y-3">
+          <h2 className="font-semibold">Bank details <span className="text-xs font-normal text-slate-500">(admins only)</span></h2>
+          <div className="grid sm:grid-cols-3 gap-3">
+            <Field label="Account number (8 digits)" name="account_number" value={bank?.account_number} />
+            <Field label="Sort code (6 digits)" name="sort_code" value={bank?.sort_code} />
+            <Field label="Name on account" name="account_name" value={bank?.account_name} />
+          </div>
+          <button className="btn">Save bank details</button>
+        </form>
+      )}
+    </div>
+  );
+}
