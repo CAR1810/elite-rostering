@@ -120,3 +120,29 @@ export async function announce(form: FormData) {
   await sendPush((data ?? []).map((p) => p.id), "Elite Support Services", message, "/me");
   revalidatePath("/shifts");
 }
+
+/** Book a staff member straight onto a shift. If they don't meet the rules, a manager's override and reason are required. */
+export async function assignStaff(shiftId: string, form: FormData) {
+  const me = await requireManager();
+  const supabase = await createClient();
+  const profileId = str(form, "profile_id");
+  if (!profileId) redirect(`/shifts/${shiftId}?assign=${encodeURIComponent("Choose a staff member")}`);
+  const { data: issues } = await supabase.rpc("eligibility_issues", { p_shift: shiftId, p_profile: profileId });
+  const problems = (issues ?? []) as string[];
+  const override = form.get("override") === "on";
+  const reason = str(form, "override_reason");
+  if (problems.length && (!override || !reason)) {
+    const q = new URLSearchParams({ assign: `Can't assign without an override: ${problems.join("; ")}. Tick override and add a comment.`, pick: profileId! });
+    redirect(`/shifts/${shiftId}?${q}`);
+  }
+  const { error } = await supabase.from("shift_applications").upsert({
+    shift_id: shiftId, profile_id: profileId, status: "confirmed",
+    decided_at: new Date().toISOString(), decided_by: me.id, assigned_manually: true,
+    override_reason: problems.length ? `${reason} [Overrode: ${problems.join("; ")}]` : reason,
+  }, { onConflict: "shift_id,profile_id" });
+  if (error) throw new Error(error.message);
+  await supabase.from("shift_offers").upsert({ shift_id: shiftId, profile_id: profileId }, { onConflict: "shift_id,profile_id", ignoreDuplicates: true });
+  await sendPush([profileId!], "You've been booked on a shift", await shiftSummary(shiftId), "/me");
+  revalidatePath(`/shifts/${shiftId}`);
+  redirect(`/shifts/${shiftId}?assign=assigned`);
+}

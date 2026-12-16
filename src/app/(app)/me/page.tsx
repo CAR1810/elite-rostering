@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
 import { fmtDay, fmtTime, hoursBetween, londonDate } from "@/lib/time";
 import PushSetup from "@/components/PushSetup";
+import ClockButton from "@/components/ClockButton";
 import { applyForShift, clearUnavailable, setUnavailable, withdraw } from "./actions";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,13 +30,18 @@ export default async function MyPage() {
   const me = await getMe();
   const supabase = await createClient();
   const now = new Date().toISOString();
+  const recent = new Date(Date.now() - 4 * 3600000).toISOString();
 
-  const [{ data: offers }, { data: apps }, { data: sia }, { data: unavailable }] = await Promise.all([
+  const [{ data: offers }, { data: apps }, { data: sia }, { data: unavailable }, { data: attendance }] = await Promise.all([
     supabase.from("shift_offers").select("shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", now),
-    supabase.from("shift_applications").select("status, shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", now),
+    supabase.from("shift_applications").select("status, shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", recent),
     supabase.from("sia_licences").select("licence_number, licence_type, expires_on").eq("profile_id", me.id).order("expires_on", { ascending: false }),
     supabase.from("availability").select("day, note").eq("profile_id", me.id).eq("available", false).gte("day", londonDate(new Date())).order("day"),
+    supabase.from("attendance").select("shift_id, clock_in_at, clock_out_at").eq("profile_id", me.id),
   ]);
+  const att = new Map((attendance ?? []).map((a) => [a.shift_id, a]));
+  const nowMs = Date.now();
+  const canClock = (s: Row) => nowMs >= Date.parse(s.starts_at) - 30 * 60000 && nowMs <= Date.parse(s.ends_at) + 4 * 3600000;
 
   const statusOf = new Map((apps ?? []).map((a: Row) => [a.shifts.id, a.status]));
   const available = (offers ?? []).map((o: Row) => o.shifts)
@@ -74,7 +80,17 @@ export default async function MyPage() {
       <section className="card space-y-3">
         <h2 className="font-semibold">My upcoming shifts</h2>
         {mine.length === 0 && <p className="text-sm text-slate-500">No confirmed shifts yet.</p>}
-        {mine.map((s: Row) => <ShiftCard key={s.id} s={s} />)}
+        {mine.map((s: Row) => {
+          const a = att.get(s.id);
+          return (
+            <ShiftCard key={s.id} s={s}>
+              {a?.clock_in_at && <div className="text-green-700">Clocked in {new Date(a.clock_in_at).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" })}{a.clock_out_at && `, out ${new Date(a.clock_out_at).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" })}`}</div>}
+              {canClock(s) && !a?.clock_in_at && nowMs <= Date.parse(s.ends_at) && <ClockButton shiftId={s.id} profileId={me.id} siteName={s.sites?.name ?? ""} action="in" />}
+              {canClock(s) && a?.clock_in_at && !a?.clock_out_at && <ClockButton shiftId={s.id} profileId={me.id} siteName={s.sites?.name ?? ""} action="out" />}
+              {!canClock(s) && !a?.clock_in_at && <div className="text-xs text-slate-500">You can clock in from 30 minutes before the start.</div>}
+            </ShiftCard>
+          );
+        })}
       </section>
 
       <section className="card space-y-3">

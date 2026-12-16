@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDay, fmtTime, hoursBetween } from "@/lib/time";
-import { cancelShift, decide, sendOffers } from "../actions";
+import { assignStaff, cancelShift, decide, sendOffers } from "../actions";
 
 type Shift = { id: string; starts_at: string; ends_at: string };
 
@@ -20,10 +20,10 @@ function warningsFor(target: Shift, others: Shift[]) {
   return w;
 }
 
-export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string }> }) {
+export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string; assign?: string; pick?: string }> }) {
   await requireManager();
   const { id } = await params;
-  const { pushed, offered } = await searchParams;
+  const { pushed, offered, assign, pick } = await searchParams;
   const supabase = await createClient();
 
   const { data: shift } = await supabase.from("shifts")
@@ -31,11 +31,17 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
     .eq("id", id).maybeSingle();
   if (!shift) notFound();
 
-  const [{ data: eligible }, { data: offers }, { data: apps }] = await Promise.all([
+  const [{ data: eligible }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }] = await Promise.all([
     supabase.rpc("eligible_officers", { p_shift: id }),
     supabase.from("shift_offers").select("profile_id, sent_at").eq("shift_id", id),
-    supabase.from("shift_applications").select("profile_id, status, applied_at, profiles(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
+    supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, profiles(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
+    supabase.from("profiles").select("id, first_name, last_name").eq("active", true).order("last_name"),
+    supabase.from("attendance").select("*").eq("shift_id", id),
   ]);
+  const attPaths = (attendance ?? []).flatMap((a) => [a.clock_in_photo_path, a.clock_out_photo_path]).filter(Boolean) as string[];
+  const attUrls = attPaths.length ? (await supabase.storage.from("staff-documents").createSignedUrls(attPaths, 3600)).data ?? [] : [];
+  const photo = (path: string | null) => (path ? attUrls.find((u) => u.path === path)?.signedUrl ?? null : null);
+  const attFor = (pid: string) => (attendance ?? []).find((a) => a.profile_id === pid);
 
   const applicantIds = (apps ?? []).map((a) => a.profile_id);
   const windowFrom = new Date(Date.parse(shift.starts_at) - 2 * 864e5).toISOString();
@@ -83,7 +89,21 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
             <div key={a.profile_id} className="border rounded-lg p-3 text-sm flex flex-wrap items-center gap-3">
               <div className="grow">
                 <b>{a.profiles.first_name} {a.profiles.last_name}</b> {a.profiles.phone && <span className="text-slate-500">· {a.profiles.phone}</span>}
-                <div className="text-slate-500">Applied {fmtDay(a.applied_at)} {fmtTime(a.applied_at)} · {a.status}</div>
+                <div className="text-slate-500">{a.assigned_manually ? "Assigned by a manager" : `Applied ${fmtDay(a.applied_at)} ${fmtTime(a.applied_at)}`} · {a.status}</div>
+                {a.override_reason && <div className="text-slate-600">Manager&apos;s comment: {a.override_reason}</div>}
+                {a.status === "confirmed" && (() => {
+                  const at = attFor(a.profile_id);
+                  return (
+                    <div className="flex flex-wrap gap-4 mt-1">
+                      <span>{at?.clock_in_at ? `Clocked in ${fmtTime(at.clock_in_at)} (${at.clock_in_distance_m} m from site)` : "Not clocked in"}</span>
+                      {at?.clock_out_at && <span>Clocked out {fmtTime(at.clock_out_at)}</span>}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {photo(at?.clock_in_photo_path) && <a href={photo(at.clock_in_photo_path)!} target="_blank"><img src={photo(at.clock_in_photo_path)!} alt="Clock-in photo" className="h-16 rounded border" /></a>}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {photo(at?.clock_out_photo_path) && <a href={photo(at.clock_out_photo_path)!} target="_blank"><img src={photo(at.clock_out_photo_path)!} alt="Clock-out photo" className="h-16 rounded border" /></a>}
+                    </div>
+                  );
+                })()}
                 {warnings.map((w) => <div key={w} className="text-amber-700">⚠ {w}</div>)}
               </div>
               {a.status === "applied" && (
@@ -99,6 +119,27 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
           );
         })}
       </section>
+
+      {s.status !== "cancelled" && (
+        <form action={assignStaff.bind(null, id)} className="card space-y-3">
+          <h2 className="font-semibold">Assign someone directly</h2>
+          <p className="text-sm text-slate-600">Books them straight onto the shift and notifies them. If they don&apos;t meet the usual rules, you&apos;ll need to override and say why.</p>
+          {assign && assign !== "assigned" && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-2">{assign}</p>}
+          {assign === "assigned" && <p className="text-sm text-green-700">Assigned and notified.</p>}
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label className="label">Staff member</label>
+              <select name="profile_id" defaultValue={pick ?? ""} required className="input">
+                <option value="">Choose...</option>
+                {(allStaff ?? []).map((p) => <option key={p.id} value={p.id}>{p.first_name} {p.last_name}</option>)}
+              </select>
+            </div>
+            <div><label className="label">Manager&apos;s comment</label><input name="override_reason" className="input" placeholder="Required when overriding" /></div>
+          </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="override" defaultChecked={Boolean(pick)} /> Override the usual rules for this allocation</label>
+          <button className="btn">Assign to this shift</button>
+        </form>
+      )}
 
       {s.status !== "cancelled" && (
         <form action={sendOffers.bind(null, id)} className="card space-y-3">

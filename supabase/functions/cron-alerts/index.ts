@@ -1,0 +1,115 @@
+// Runs every 5 minutes (pg_cron). Sends:
+// - officers a reminder 2 hours before a confirmed shift
+// - officers and all managers an alert when someone hasn't clocked in 10 minutes after the start
+// - managers an alert when a shift starting in the next 12 hours still isn't filled
+// - officers and managers SIA licence expiry alerts at 90, 30 and 7 days (daytime only)
+// Each alert is sent once (private.alerts_sent). Protected by a shared secret header.
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import postgres from "npm:postgres@3";
+import webpush from "npm:web-push@3";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
+
+const fmt = (d: Date, opts: Intl.DateTimeFormatOptions) => d.toLocaleString("en-GB", { timeZone: "Europe/London", ...opts });
+const time = (d: Date) => fmt(d, { hour: "2-digit", minute: "2-digit" });
+const day = (d: Date) => fmt(d, { weekday: "short", day: "numeric", month: "short" });
+
+async function once(key: string) {
+  const r = await sql`insert into private.alerts_sent (key) values (${key}) on conflict do nothing returning key`;
+  return r.length > 0;
+}
+
+async function push(profileIds: string[], title: string, body: string, url: string) {
+  if (!profileIds.length) return 0;
+  const subs = await sql`select id, endpoint, p256dh, auth from public.push_subscriptions where profile_id = any(${profileIds}::uuid[])`;
+  let sent = 0;
+  await Promise.all(subs.map(async (s) => {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+        JSON.stringify({ title, body, url }), { TTL: 1800, urgency: "high" });
+      sent++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await sql`delete from public.push_subscriptions where id = ${s.id}`;
+    }
+  }));
+  return sent;
+}
+
+Deno.serve(async (req) => {
+  const settings = Object.fromEntries((await sql`select key, value from private.settings`).map((r) => [r.key, r.value]));
+  if (!settings.cron_secret || req.headers.get("x-cron-secret") !== settings.cron_secret) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  webpush.setVapidDetails(settings.vapid_subject, settings.vapid_public_key, settings.vapid_private_key);
+
+  const managers = (await sql`select id from public.profiles where active and role in ('admin','manager')`).map((r) => r.id);
+  const log: string[] = [];
+
+  // 1. Reminders 2 hours before
+  const soon = await sql`
+    select sa.shift_id, sa.profile_id, sh.starts_at, si.name as site
+    from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
+    where sa.status = 'confirmed' and sh.status <> 'cancelled'
+      and sh.starts_at between now() and now() + interval '2 hours'`;
+  for (const r of soon) {
+    if (await once(`remind:${r.shift_id}:${r.profile_id}`)) {
+      await push([r.profile_id], "Shift reminder", `You're working at ${r.site} at ${time(r.starts_at)} today. Remember to clock in when you arrive.`, "/me");
+      log.push(`reminder ${r.profile_id}`);
+    }
+  }
+
+  // 2. Not clocked in 10 minutes after the start
+  const late = await sql`
+    select sa.shift_id, sa.profile_id, sh.starts_at, si.name as site, p.first_name, p.last_name, p.phone
+    from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
+    join public.profiles p on p.id = sa.profile_id
+    left join public.attendance a on a.shift_id = sa.shift_id and a.profile_id = sa.profile_id
+    where sa.status = 'confirmed' and sh.status <> 'cancelled' and a.clock_in_at is null
+      and sh.starts_at between now() - interval '6 hours' and now() - interval '10 minutes'
+      and sh.ends_at > now()`;
+  for (const r of late) {
+    if (await once(`late:${r.shift_id}:${r.profile_id}`)) {
+      const who = `${r.first_name} ${r.last_name}`.trim();
+      await push(managers, "Not clocked in", `${who} hasn't clocked in at ${r.site} (started ${time(r.starts_at)})${r.phone ? `. Call ${r.phone}` : ""}.`, "/dashboard#attendance");
+      await push([r.profile_id], "You haven't clocked in", `Your shift at ${r.site} started at ${time(r.starts_at)}. Clock in now, or call the office.`, "/me");
+      log.push(`late ${r.profile_id}`);
+    }
+  }
+
+  // 3. Unfilled shifts starting in the next 12 hours
+  const unfilled = await sql`
+    select sh.id, sh.starts_at, sh.officers_needed, si.name as site,
+      (select count(*) from public.shift_applications sa where sa.shift_id = sh.id and sa.status = 'confirmed')::int as filled
+    from public.shifts sh join public.sites si on si.id = sh.site_id
+    where sh.status = 'open' and sh.starts_at between now() and now() + interval '12 hours'`;
+  for (const r of unfilled) {
+    if (await once(`unfilled:${r.id}`)) {
+      await push(managers, "Shift not covered", `${site(r)} at ${time(r.starts_at)} has ${r.filled} of ${r.officers_needed} officers.`, `/shifts/${r.id}`);
+      log.push(`unfilled ${r.id}`);
+    }
+  }
+  function site(r: { site: string; starts_at: Date }) { return `${r.site}, ${day(r.starts_at)}`; }
+
+  // 4. SIA licence expiry (8am to 8pm UK time only)
+  const hour = Number(fmt(new Date(), { hour: "2-digit", hour12: false }));
+  if (hour >= 8 && hour < 20) {
+    const lic = await sql`
+      select l.id, l.profile_id, l.expires_on, (l.expires_on - current_date) as days, p.first_name, p.last_name
+      from public.sia_licences l join public.profiles p on p.id = l.profile_id
+      where p.active and l.expires_on - current_date <= 90
+        and not exists (select 1 from public.sia_licences n where n.profile_id = l.profile_id and n.expires_on > l.expires_on)`;
+    for (const r of lic) {
+      const days = Number(r.days);
+      const threshold = days < 0 ? "expired" : days <= 7 ? "7" : days <= 30 ? "30" : "90";
+      if (await once(`sia:${r.id}:${threshold}`)) {
+        const when = days < 0 ? "has expired" : `expires in ${days} days (${day(new Date(r.expires_on))})`;
+        await push([r.profile_id], "SIA licence renewal", `Your SIA licence ${when}. Please renew it and upload your new badge in My profile.`, "/me/profile");
+        await push(managers, "SIA licence expiring", `${r.first_name} ${r.last_name}'s SIA licence ${when}.`, `/staff/${r.profile_id}`);
+        log.push(`sia ${r.id} ${threshold}`);
+      }
+    }
+  }
+
+  return Response.json({ ok: true, sent: log });
+});

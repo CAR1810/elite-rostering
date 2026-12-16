@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
+import PushSetup from "@/components/PushSetup";
+import { VAPID_PUBLIC_KEY } from "@/lib/push";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any;
@@ -40,7 +42,9 @@ export default async function Dashboard() {
   const weekEnd = londonToUtc(addDays(today, 8), "00:00").toISOString();
   const yearAgo = addDays(today, -365);
 
-  const [{ data: todays }, { data: upcoming }, { data: pending }, { data: staff }, { data: certs }, { data: submitted }, { data: unchecked }] = await Promise.all([
+  const liveFrom = new Date(Date.now() - 16 * 3600000).toISOString();
+  const liveTo = new Date(Date.now() + 2 * 3600000).toISOString();
+  const [{ data: todays }, { data: upcoming }, { data: pending }, { data: staff }, { data: certs }, { data: submitted }, { data: unchecked }, { data: live }] = await Promise.all([
     supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, status, sites(name), positions(name), shift_applications(status, profiles(first_name, last_name, phone))")
       .gte("starts_at", dayStart).lt("starts_at", dayEnd).neq("status", "cancelled").order("starts_at"),
     supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, sites(name), positions(name), shift_applications(status)")
@@ -54,7 +58,19 @@ export default async function Dashboard() {
     supabase.from("vetting_files").select("submitted_on, profiles!inner(id, first_name, last_name)")
       .not("submitted_on", "is", null).in("status", ["not_started", "in_progress"]).order("submitted_on"),
     supabase.from("sia_licences").select("profile_id, profiles!inner(id, first_name, last_name)").is("verified_on", null),
+    supabase.from("shift_applications")
+      .select("profile_id, shift_id, profiles(first_name, last_name, phone), shifts!inner(id, starts_at, ends_at, status, sites(name))")
+      .eq("status", "confirmed").neq("shifts.status", "cancelled").gte("shifts.ends_at", liveFrom).lte("shifts.starts_at", liveTo),
   ]);
+  const liveIds = [...new Set((live ?? []).map((l: Row) => l.shift_id))];
+  const { data: att } = liveIds.length ? await supabase.from("attendance").select("shift_id, profile_id, clock_in_at, clock_out_at").in("shift_id", liveIds) : { data: [] };
+  const attOf = (l: Row) => (att ?? []).find((a) => a.shift_id === l.shift_id && a.profile_id === l.profile_id);
+  const nowMs = Date.now();
+  const notIn = (live ?? []).filter((l: Row) => !attOf(l)?.clock_in_at && Date.parse(l.shifts.starts_at) <= nowMs && Date.parse(l.shifts.ends_at) > nowMs)
+    .sort((a: Row, b: Row) => a.shifts.starts_at.localeCompare(b.shifts.starts_at));
+  const onSite = (live ?? []).filter((l: Row) => attOf(l)?.clock_in_at && !attOf(l)?.clock_out_at);
+  const startingSoon = (live ?? []).filter((l: Row) => !attOf(l)?.clock_in_at && Date.parse(l.shifts.starts_at) > nowMs);
+  const notOut = (live ?? []).filter((l: Row) => attOf(l)?.clock_in_at && !attOf(l)?.clock_out_at && Date.parse(l.shifts.ends_at) < nowMs - 30 * 60000);
   const toCheck = new Map<string, { p: Row; what: string[] }>();
   for (const v of (submitted ?? []) as Row[]) toCheck.set(v.profiles.id, { p: v.profiles, what: [`screening details submitted ${uk(v.submitted_on)}`] });
   for (const l of (unchecked ?? []) as Row[]) {
@@ -97,6 +113,42 @@ export default async function Dashboard() {
         <h1 className="text-2xl font-semibold">Dashboard</h1>
         <p className="text-sm text-slate-600">{fmtDay(new Date())} · signed in as {me.first_name}</p>
       </div>
+
+      <PushSetup profileId={me.id} vapidKey={VAPID_PUBLIC_KEY} />
+
+      <section id="attendance" className="card space-y-3">
+        <div className="flex flex-wrap items-center gap-4">
+          <h2 className="font-semibold">Live attendance</h2>
+          <span className={`text-sm ${notIn.length ? "text-red-600 font-medium" : "text-green-700"}`}>{notIn.length} not clocked in</span>
+          <span className="text-sm">{onSite.length} on site</span>
+          <span className="text-sm text-slate-600">{startingSoon.length} starting in the next 2 hours</span>
+        </div>
+        {notIn.length > 0 && (
+          <ul className="text-sm divide-y border border-red-200 rounded-lg bg-red-50">
+            {notIn.map((l: Row) => {
+              const mins = Math.round((nowMs - Date.parse(l.shifts.starts_at)) / 60000);
+              return (
+                <li key={l.shift_id + l.profile_id} className="p-2 flex flex-wrap justify-between gap-2">
+                  <span><Link href={`/shifts/${l.shift_id}`} className="underline font-medium">{name(l.profiles)}</Link> · {l.shifts.sites?.name} · started {fmtTime(l.shifts.starts_at)}</span>
+                  <span className="text-red-700">{mins} min late{l.profiles.phone ? <> · <a className="underline" href={`tel:${l.profiles.phone}`}>{l.profiles.phone}</a></> : ""}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {onSite.length > 0 && (
+          <ul className="text-sm divide-y">
+            {onSite.map((l: Row) => (
+              <li key={l.shift_id + l.profile_id} className="py-1 flex justify-between gap-2">
+                <span>✓ {name(l.profiles)} · {l.shifts.sites?.name}</span>
+                <span className="text-slate-600">in at {fmtTime(attOf(l)!.clock_in_at!)}, until {fmtTime(l.shifts.ends_at)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {notOut.length > 0 && <p className="text-sm text-amber-700">Haven&apos;t clocked out: {notOut.map((l: Row) => `${name(l.profiles)} (${l.shifts.sites?.name}, ended ${fmtTime(l.shifts.ends_at)})`).join(", ")}</p>}
+        <p className="text-xs text-slate-500">Managers get a push notification when someone is 10 minutes late, if notifications are on for this device.</p>
+      </section>
 
       <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
         <Tile label="Staff submissions to check" value={toCheck.size} tone={toCheck.size ? "amber" : "green"} href="#tocheck" />
