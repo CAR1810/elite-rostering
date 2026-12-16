@@ -75,3 +75,24 @@ export async function updateSite(clientId: string, siteId: string, form: FormDat
   revalidatePath(`/clients/${clientId}`);
   redirect(`/clients/${clientId}`);
 }
+
+/** Save a site's charge and pay rates: one general row plus optional per-role rows. */
+export async function saveSiteRates(clientId: string, siteId: string, form: FormData) {
+  await requireManager();
+  const supabase = await createClient();
+  const keys = ["any", ...form.getAll("position_ids").map(String)];
+  const rows = keys.map((k) => ({
+    site_id: siteId,
+    position_id: k === "any" ? null : k,
+    charge_rate: str(form, `charge_${k}`),
+    pay_rate: str(form, `pay_${k}`),
+  })).filter((r) => r.charge_rate !== null || r.pay_rate !== null);
+  const { error: delErr } = await supabase.from("site_rates").delete().eq("site_id", siteId);
+  if (delErr) throw new Error(delErr.message);
+  if (rows.length) {
+    const { error } = await supabase.from("site_rates").insert(rows);
+    if (error) throw new Error(error.message);
+  }
+  revalidatePath(`/clients/${clientId}/sites/${siteId}`);
+  redirect(`/clients/${clientId}/sites/${siteId}?rates=saved`);
+}

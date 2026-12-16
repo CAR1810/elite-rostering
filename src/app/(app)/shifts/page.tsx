@@ -91,7 +91,9 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
           <div><label className="label">Start</label><input name="start" type="time" required defaultValue="14:00" className="input" /></div>
           <div><label className="label">End (next day if earlier)</label><input name="end" type="time" required defaultValue="22:00" className="input" /></div>
           <div><label className="label">Repeat for how many days</label><input name="repeat_days" type="number" min={1} max={31} defaultValue={1} className="input" /></div>
-          <div><label className="label">Hourly rate (£)</label><input name="hourly_rate" type="number" step="0.01" defaultValue="13.50" className="input" /></div>
+          <div><label className="label">Pay rate (£/hr)</label><input name="hourly_rate" type="number" step="0.01" placeholder="Site rate" className="input" /></div>
+          <div><label className="label">Charge rate (£/hr)</label><input name="charge_rate" type="number" step="0.01" placeholder="Site rate" className="input" /></div>
+          <div className="sm:col-span-3 text-xs text-slate-500">Leave the rates blank to use the rates set on the site.</div>
           <div className="sm:col-span-3"><label className="label">Notes for officers</label><input name="notes" className="input" /></div>
         </div>
         <button className="btn" disabled={(sites ?? []).length === 0}>Post shift</button>

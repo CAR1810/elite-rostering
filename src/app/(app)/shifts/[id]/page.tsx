@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDay, fmtTime, hoursBetween } from "@/lib/time";
-import { assignStaff, cancelShift, decide, decideRelease, sendOffers } from "../actions";
+import { assignStaff, cancelShift, decide, decideRelease, sendOffers, setShiftRates } from "../actions";
 import { replyOf } from "@/lib/replies";
 
 type Shift = { id: string; starts_at: string; ends_at: string };
@@ -32,6 +32,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
     .eq("id", id).maybeSingle();
   if (!shift) notFound();
 
+  const { data: charge } = await supabase.from("shift_charges").select("charge_rate").eq("shift_id", id).maybeSingle();
   const [{ data: eligible }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }] = await Promise.all([
     supabase.rpc("eligible_officers", { p_shift: id }),
     supabase.from("shift_offers").select("profile_id, sent_at").eq("shift_id", id),
@@ -66,9 +67,19 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
       <div className="card space-y-1">
         <h1 className="text-xl font-semibold">{s.positions?.name} · {s.sites?.name}</h1>
         <p>{fmtDay(s.starts_at)}, {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} ({hoursBetween(s.starts_at, s.ends_at).toFixed(2)} hours)</p>
-        <p className="text-sm text-slate-600">{s.sites?.address}, {s.sites?.postcode}{s.hourly_rate ? ` · £${Number(s.hourly_rate).toFixed(2)}/hr` : ""}</p>
+        <p className="text-sm text-slate-600">{s.sites?.address}, {s.sites?.postcode}</p>
         {s.notes && <p className="text-sm">Notes: {s.notes}</p>}
         <p className="text-sm font-medium">{confirmed}/{s.officers_needed} confirmed · status: {s.status}</p>
+        <form action={setShiftRates.bind(null, id)} className="flex flex-wrap items-end gap-2 text-sm pt-2">
+          <div><label className="label">Charge (£/hr)</label><input name="charge_rate" type="number" step="0.01" min={0} defaultValue={charge?.charge_rate ?? ""} className="input w-28" /></div>
+          <div><label className="label">Pay (£/hr)</label><input name="hourly_rate" type="number" step="0.01" min={0} defaultValue={s.hourly_rate ?? ""} className="input w-28" /></div>
+          <button className="btn-secondary">Save rates</button>
+          <span className="text-slate-600 pb-2">
+            {charge?.charge_rate != null && s.hourly_rate != null
+              ? `Margin £${(Number(charge.charge_rate) - Number(s.hourly_rate)).toFixed(2)}/hr (${Number(charge.charge_rate) > 0 ? (((Number(charge.charge_rate) - Number(s.hourly_rate)) / Number(charge.charge_rate)) * 100).toFixed(1) : "0"}%)`
+              : "Set both rates to see the margin"}
+          </span>
+        </form>
         {s.status !== "cancelled" && (
           <form action={cancelShift.bind(null, id)}><button className="text-sm text-red-600 underline">Cancel this shift</button></form>
         )}

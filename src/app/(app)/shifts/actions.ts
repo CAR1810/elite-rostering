@@ -37,8 +37,12 @@ export async function createShifts(form: FormData) {
       created_by: me.id,
     });
   }
-  const { error } = await supabase.from("shifts").insert(rows);
+  const { data: made, error } = await supabase.from("shifts").insert(rows).select("id");
   if (error) throw new Error(error.message);
+  const charge = str(form, "charge_rate");
+  if (charge && made?.length) {
+    await supabase.from("shift_charges").upsert(made.map((m) => ({ shift_id: m.id, charge_rate: charge })));
+  }
   revalidatePath("/shifts");
   redirect(`/shifts?week=${str(form, "week") ?? ""}`);
 }
@@ -161,4 +165,16 @@ export async function decideRelease(shiftId: string, profileId: string, approve:
     approve ? `You've been released from: ${await shiftSummary(shiftId)}` : `Please still attend: ${await shiftSummary(shiftId)}. Call the office if there's a problem.`, "/me");
   revalidatePath(`/shifts/${shiftId}`);
   revalidatePath("/dashboard");
+}
+
+/** Change one shift's charge and pay rates. */
+export async function setShiftRates(shiftId: string, form: FormData) {
+  await requireManager();
+  const supabase = await createClient();
+  const pay = str(form, "hourly_rate"), charge = str(form, "charge_rate");
+  const { error } = await supabase.from("shifts").update({ hourly_rate: pay }).eq("id", shiftId);
+  if (error) throw new Error(error.message);
+  const { error: e2 } = await supabase.from("shift_charges").upsert({ shift_id: shiftId, charge_rate: charge });
+  if (e2) throw new Error(e2.message);
+  revalidatePath(`/shifts/${shiftId}`);
 }

@@ -14,6 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {isManager && <Link href="/shifts">Rota</Link>}
             {isManager && <Link href="/shifts/calendar">Calendar</Link>}
             {isManager && <Link href="/timesheets">Timesheets</Link>}
+            {isManager && <Link href="/financials">Financials</Link>}
             {isManager && <Link href="/staff">Staff</Link>}
             {isManager && <Link href="/invitations">Invitations</Link>}
             {isManager && <Link href="/clients">Clients</Link>}
