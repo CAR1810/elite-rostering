@@ -32,6 +32,17 @@ export async function createStaff(form: FormData) {
     })
     .select("id")
     .single();
+  if (error?.code === "23505") {
+    // Someone with this email is already on the system: send the manager to their record.
+    const email = str(form, "email")?.toLowerCase() ?? "";
+    const { data: existing } = await supabase.from("profiles").select("id, first_name, last_name").eq("email", email).maybeSingle();
+    const q = new URLSearchParams({
+      error: `${email} is already on the system${existing ? ` as ${existing.first_name} ${existing.last_name}`.trimEnd() : ""}. Each person needs their own email address.`,
+      ...(existing ? { existing: existing.id } : {}),
+      first_name: str(form, "first_name") ?? "", last_name: str(form, "last_name") ?? "", phone: str(form, "phone") ?? "",
+    });
+    redirect(`/staff/new?${q}`);
+  }
   await fail(error);
   redirect(`/staff/${data!.id}`);
 }
