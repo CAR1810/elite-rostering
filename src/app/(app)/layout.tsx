@@ -10,9 +10,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-6">
           <span className="font-semibold">Elite Rota</span>
           <nav className="flex gap-4 text-sm">
+            {isManager && <Link href="/shifts">Rota</Link>}
             {isManager && <Link href="/staff">Staff</Link>}
             {isManager && <Link href="/clients">Clients and sites</Link>}
-            <Link href="/me">My details</Link>
+            <Link href="/me">My shifts</Link>
           </nav>
           <form action="/auth/signout" method="post" className="ml-auto">
             <button className="text-sm text-slate-300">Sign out</button>

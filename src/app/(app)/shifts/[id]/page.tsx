@@ -1,0 +1,131 @@
+import { notFound } from "next/navigation";
+import { requireManager } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { fmtDay, fmtTime, hoursBetween } from "@/lib/time";
+import { cancelShift, decide, sendOffers } from "../actions";
+
+type Shift = { id: string; starts_at: string; ends_at: string };
+
+function warningsFor(target: Shift, others: Shift[]) {
+  const w: string[] = [];
+  for (const o of others) {
+    if (o.id === target.id) continue;
+    if (o.starts_at < target.ends_at && o.ends_at > target.starts_at) {
+      w.push(`Double-booked: already confirmed ${fmtDay(o.starts_at)} ${fmtTime(o.starts_at)}–${fmtTime(o.ends_at)}`);
+      continue;
+    }
+    const gap = o.ends_at <= target.starts_at ? hoursBetween(o.ends_at, target.starts_at) : hoursBetween(target.ends_at, o.starts_at);
+    if (gap < 11) w.push(`Only ${gap.toFixed(1)} hours' rest next to their ${fmtDay(o.starts_at)} ${fmtTime(o.starts_at)} shift (11 hours recommended)`);
+  }
+  return w;
+}
+
+export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string }> }) {
+  await requireManager();
+  const { id } = await params;
+  const { pushed, offered } = await searchParams;
+  const supabase = await createClient();
+
+  const { data: shift } = await supabase.from("shifts")
+    .select("*, sites(name, address, postcode), positions(name, requires_sia)")
+    .eq("id", id).maybeSingle();
+  if (!shift) notFound();
+
+  const [{ data: eligible }, { data: offers }, { data: apps }] = await Promise.all([
+    supabase.rpc("eligible_officers", { p_shift: id }),
+    supabase.from("shift_offers").select("profile_id, sent_at").eq("shift_id", id),
+    supabase.from("shift_applications").select("profile_id, status, applied_at, profiles(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
+  ]);
+
+  const applicantIds = (apps ?? []).map((a) => a.profile_id);
+  const windowFrom = new Date(Date.parse(shift.starts_at) - 2 * 864e5).toISOString();
+  const windowTo = new Date(Date.parse(shift.ends_at) + 2 * 864e5).toISOString();
+  const { data: nearby } = applicantIds.length
+    ? await supabase.from("shift_applications")
+        .select("profile_id, shifts!inner(id, starts_at, ends_at, status)")
+        .in("profile_id", applicantIds).eq("status", "confirmed")
+        .gte("shifts.starts_at", windowFrom).lte("shifts.starts_at", windowTo)
+    : { data: [] };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const otherShifts = (pid: string) => (nearby ?? []).filter((n: any) => n.profile_id === pid && n.shifts.status !== "cancelled").map((n: any) => n.shifts as Shift);
+
+  const offeredIds = new Set((offers ?? []).map((o) => o.profile_id));
+  const confirmed = (apps ?? []).filter((a) => a.status === "confirmed").length;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const s: any = shift;
+
+  return (
+    <div className="space-y-6">
+      <div className="card space-y-1">
+        <h1 className="text-xl font-semibold">{s.positions?.name} · {s.sites?.name}</h1>
+        <p>{fmtDay(s.starts_at)}, {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} ({hoursBetween(s.starts_at, s.ends_at).toFixed(2)} hours)</p>
+        <p className="text-sm text-slate-600">{s.sites?.address}, {s.sites?.postcode}{s.hourly_rate ? ` · £${Number(s.hourly_rate).toFixed(2)}/hr` : ""}</p>
+        {s.notes && <p className="text-sm">Notes: {s.notes}</p>}
+        <p className="text-sm font-medium">{confirmed}/{s.officers_needed} confirmed · status: {s.status}</p>
+        {s.status !== "cancelled" && (
+          <form action={cancelShift.bind(null, id)}><button className="text-sm text-red-600 underline">Cancel this shift</button></form>
+        )}
+      </div>
+
+      {pushed !== undefined && (
+        <p className="card text-sm bg-green-50 border-green-300">
+          Offer sent to {offered} officers. {pushed} phones notified. Officers without notifications on will still see it when they open the app.
+        </p>
+      )}
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold">Applications</h2>
+        {(apps ?? []).length === 0 && <p className="text-sm text-slate-500">No one has applied yet.</p>}
+        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+        {(apps ?? []).map((a: any) => {
+          const warnings = warningsFor(s, otherShifts(a.profile_id));
+          return (
+            <div key={a.profile_id} className="border rounded-lg p-3 text-sm flex flex-wrap items-center gap-3">
+              <div className="grow">
+                <b>{a.profiles.first_name} {a.profiles.last_name}</b> {a.profiles.phone && <span className="text-slate-500">· {a.profiles.phone}</span>}
+                <div className="text-slate-500">Applied {fmtDay(a.applied_at)} {fmtTime(a.applied_at)} · {a.status}</div>
+                {warnings.map((w) => <div key={w} className="text-amber-700">⚠ {w}</div>)}
+              </div>
+              {a.status === "applied" && (
+                <>
+                  <form action={decide.bind(null, id, a.profile_id, "confirmed")}><button className="btn">Confirm</button></form>
+                  <form action={decide.bind(null, id, a.profile_id, "declined")}><button className="btn-secondary">Decline</button></form>
+                </>
+              )}
+              {a.status === "confirmed" && (
+                <form action={decide.bind(null, id, a.profile_id, "declined")}><button className="btn-secondary">Remove</button></form>
+              )}
+            </div>
+          );
+        })}
+      </section>
+
+      {s.status !== "cancelled" && (
+        <form action={sendOffers.bind(null, id)} className="card space-y-3">
+          <h2 className="font-semibold">Offer this shift</h2>
+          <p className="text-sm text-slate-600">
+            Only staff who can work this role, have a complete or conditional BS 7858 file
+            {s.positions?.requires_sia ? ", hold a valid verified SIA licence of the right type" : ""}, aren&apos;t marked unavailable and aren&apos;t already booked are listed.
+          </p>
+          {(eligible ?? []).length === 0 ? (
+            <p className="text-sm text-amber-700">No eligible staff. Check roles, vetting status and SIA licences on the Staff page.</p>
+          ) : (
+            <>
+              <div className="grid sm:grid-cols-2 gap-1 text-sm">
+                {(eligible ?? []).map((e: { profile_id: string; first_name: string; last_name: string; has_push: boolean }) => (
+                  <label key={e.profile_id} className="flex items-center gap-2">
+                    <input type="checkbox" name="profile_ids" value={e.profile_id} defaultChecked={!offeredIds.has(e.profile_id)} />
+                    {e.first_name} {e.last_name}
+                    {!e.has_push && <span className="text-xs text-slate-500">(notifications off)</span>}
+                    {offeredIds.has(e.profile_id) && <span className="text-xs text-slate-500">(already offered)</span>}
+                  </label>
+                ))}
+              </div>
+              <button className="btn">Send offer to ticked staff</button>
+            </>
+          )}
+        </form>
+      )}
+    </div>
+  );
+}

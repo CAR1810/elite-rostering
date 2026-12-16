@@ -17,6 +17,15 @@ Plan: https://claude.ai/artifact/1pG2L5rWcN8XqzXTKBBwXA
   financial and sanctions checks, signed forms, interview, sign-off and annual re-screen
 - Clients and sites, with postcode lookup for the clock-in location and radius
 
+## Stage 2
+- Rota board by week (filled, unfilled, applied), copy last week, post shifts (repeat over several days, overnight shifts)
+- Offer a shift to eligible staff only: right role, BS 7858 complete or conditional, valid verified SIA licence
+  of the right type, not marked unavailable, not already booked
+- Web push notifications (Supabase Edge Function `send-push`; VAPID keys are in `private.settings`)
+- Officers apply from their phone; managers confirm or decline with double-booking and 11-hour rest warnings
+- Officers: available shifts, my shifts with directions, days I can't work, iPhone Add to Home Screen guide
+- Announcements to all staff by push
+
 ## Run locally
 ```
 cp .env.example .env.local

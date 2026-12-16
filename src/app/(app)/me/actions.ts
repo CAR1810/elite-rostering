@@ -1,0 +1,37 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { getMe } from "@/lib/auth";
+
+export async function applyForShift(shiftId: string) {
+  const me = await getMe();
+  const supabase = await createClient();
+  const { error } = await supabase.from("shift_applications")
+    .upsert({ shift_id: shiftId, profile_id: me.id, status: "applied", applied_at: new Date().toISOString() }, { onConflict: "shift_id,profile_id" });
+  if (error) throw new Error("This shift is no longer available.");
+  revalidatePath("/me");
+}
+
+export async function withdraw(shiftId: string) {
+  const me = await getMe();
+  const supabase = await createClient();
+  await supabase.from("shift_applications").update({ status: "withdrawn" }).eq("shift_id", shiftId).eq("profile_id", me.id).eq("status", "applied");
+  revalidatePath("/me");
+}
+
+export async function setUnavailable(form: FormData) {
+  const me = await getMe();
+  const supabase = await createClient();
+  const day = (form.get("day") ?? "").toString();
+  if (!day) return;
+  await supabase.from("availability").upsert({ profile_id: me.id, day, available: false, note: (form.get("note") ?? "").toString() || null });
+  revalidatePath("/me");
+}
+
+export async function clearUnavailable(day: string) {
+  const me = await getMe();
+  const supabase = await createClient();
+  await supabase.from("availability").delete().eq("profile_id", me.id).eq("day", day);
+  revalidatePath("/me");
+}

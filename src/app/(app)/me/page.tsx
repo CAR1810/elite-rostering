@@ -1,16 +1,96 @@
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { VAPID_PUBLIC_KEY } from "@/lib/push";
+import { fmtDay, fmtTime, hoursBetween, londonDate } from "@/lib/time";
+import PushSetup from "@/components/PushSetup";
+import { applyForShift, clearUnavailable, setUnavailable, withdraw } from "./actions";
 
-export default async function MyDetails() {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Row = any;
+
+function ShiftCard({ s, children }: { s: Row; children?: React.ReactNode }) {
+  const q = encodeURIComponent(`${s.sites?.address ?? ""} ${s.sites?.postcode ?? ""}`);
+  return (
+    <div className="border rounded-lg p-3 text-sm space-y-1">
+      <div className="font-semibold">{fmtDay(s.starts_at)} · {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} ({hoursBetween(s.starts_at, s.ends_at).toFixed(1)} hrs)</div>
+      <div>{s.positions?.name} at {s.sites?.name}</div>
+      <div className="text-slate-600">
+        {s.sites?.address}, {s.sites?.postcode} · <a className="underline" target="_blank" href={`https://www.google.com/maps/dir/?api=1&destination=${q}`}>Directions</a>
+      </div>
+      {s.hourly_rate && <div>£{Number(s.hourly_rate).toFixed(2)} per hour</div>}
+      {s.notes && <div className="text-slate-600">{s.notes}</div>}
+      {s.sites?.instructions && <div className="text-slate-600">Site instructions: {s.sites.instructions}</div>}
+      {children}
+    </div>
+  );
+}
+
+export default async function MyPage() {
   const me = await getMe();
   const supabase = await createClient();
-  const { data: sia } = await supabase.from("sia_licences").select("licence_number, licence_type, expires_on").eq("profile_id", me.id).order("expires_on", { ascending: false });
+  const now = new Date().toISOString();
+
+  const [{ data: offers }, { data: apps }, { data: sia }, { data: unavailable }] = await Promise.all([
+    supabase.from("shift_offers").select("shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", now),
+    supabase.from("shift_applications").select("status, shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", now),
+    supabase.from("sia_licences").select("licence_number, licence_type, expires_on").eq("profile_id", me.id).order("expires_on", { ascending: false }),
+    supabase.from("availability").select("day, note").eq("profile_id", me.id).eq("available", false).gte("day", londonDate(new Date())).order("day"),
+  ]);
+
+  const statusOf = new Map((apps ?? []).map((a: Row) => [a.shifts.id, a.status]));
+  const available = (offers ?? []).map((o: Row) => o.shifts)
+    .filter((s: Row) => s.status === "open" && !["confirmed", "declined"].includes(statusOf.get(s.id) ?? ""))
+    .sort((a: Row, b: Row) => a.starts_at.localeCompare(b.starts_at));
+  const mine = (apps ?? []).filter((a: Row) => a.status === "confirmed" && a.shifts.status !== "cancelled").map((a: Row) => a.shifts)
+    .sort((a: Row, b: Row) => a.starts_at.localeCompare(b.starts_at));
   const latest = sia?.[0];
   const days = latest ? Math.round((Date.parse(latest.expires_on) - Date.now()) / 864e5) : null;
 
   return (
-    <div className="space-y-4 max-w-lg">
+    <div className="space-y-5 max-w-lg">
       <h1 className="text-2xl font-semibold">Hello, {me.first_name}</h1>
+      <PushSetup profileId={me.id} vapidKey={VAPID_PUBLIC_KEY} />
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold">Available shifts</h2>
+        {available.length === 0 && <p className="text-sm text-slate-500">No shifts available right now. We&apos;ll notify you when one comes up.</p>}
+        {available.map((s: Row) => (
+          <ShiftCard key={s.id} s={s}>
+            {statusOf.get(s.id) === "applied" ? (
+              <div className="flex items-center gap-3">
+                <span className="text-green-700 font-medium">Applied, waiting for confirmation</span>
+                <form action={withdraw.bind(null, s.id)}><button className="text-sm underline">Withdraw</button></form>
+              </div>
+            ) : (
+              <form action={applyForShift.bind(null, s.id)}><button className="btn w-full mt-1">Apply for this shift</button></form>
+            )}
+          </ShiftCard>
+        ))}
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold">My upcoming shifts</h2>
+        {mine.length === 0 && <p className="text-sm text-slate-500">No confirmed shifts yet.</p>}
+        {mine.map((s: Row) => <ShiftCard key={s.id} s={s} />)}
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold">Days I can&apos;t work</h2>
+        <ul className="text-sm space-y-1">
+          {(unavailable ?? []).map((u) => (
+            <li key={u.day} className="flex items-center gap-2">
+              {fmtDay(u.day)} {u.note && <span className="text-slate-500">· {u.note}</span>}
+              <form action={clearUnavailable.bind(null, u.day)}><button className="text-xs underline">remove</button></form>
+            </li>
+          ))}
+        </ul>
+        <form action={setUnavailable} className="flex flex-wrap gap-2 items-end">
+          <div><label className="label">Date</label><input name="day" type="date" required className="input" /></div>
+          <div className="grow"><label className="label">Reason (optional)</label><input name="note" className="input" /></div>
+          <button className="btn">Add</button>
+        </form>
+      </section>
+
       <section className="card space-y-1">
         <h2 className="font-semibold">My SIA licence</h2>
         {latest ? (
@@ -24,10 +104,6 @@ export default async function MyDetails() {
         ) : (
           <p className="text-sm text-slate-600">No licence on file. Please send your SIA badge to the office.</p>
         )}
-      </section>
-      <section className="card">
-        <h2 className="font-semibold">Shifts</h2>
-        <p className="text-sm text-slate-600">Available and upcoming shifts will appear here in the next update.</p>
       </section>
     </div>
   );

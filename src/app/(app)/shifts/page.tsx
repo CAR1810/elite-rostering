@@ -1,0 +1,108 @@
+import Link from "next/link";
+import { requireManager } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { addDays, fmtDay, fmtTime, londonDate, londonToUtc, weekStart } from "@/lib/time";
+import { announce, copyLastWeek, createShifts } from "./actions";
+
+const STATUS_STYLE: Record<string, string> = {
+  open: "border-amber-300 bg-amber-50",
+  filled: "border-green-300 bg-green-50",
+  cancelled: "border-slate-200 bg-slate-100 line-through opacity-60",
+};
+
+export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+  await requireManager();
+  const { week: w } = await searchParams;
+  const week = weekStart(w);
+  const supabase = await createClient();
+  const from = londonToUtc(week, "00:00").toISOString();
+  const to = londonToUtc(addDays(week, 7), "00:00").toISOString();
+
+  const [{ data: shifts }, { data: sites }, { data: positions }] = await Promise.all([
+    supabase.from("shifts")
+      .select("id, starts_at, ends_at, officers_needed, status, sites(name, clients(name)), positions(name), shift_applications(status, profiles(first_name, last_name))")
+      .gte("starts_at", from).lt("starts_at", to).order("starts_at"),
+    supabase.from("sites").select("id, name, clients(name)").eq("active", true).order("name"),
+    supabase.from("positions").select("id, name").order("name"),
+  ]);
+
+  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const byDay = (d: string) => (shifts ?? []).filter((s: any) => londonDate(s.starts_at) === d);
+  const open = (shifts ?? []).filter((s) => s.status === "open").length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold">Rota</h1>
+        <Link className="btn-secondary" href={`/shifts?week=${addDays(week, -7)}`}>← Previous</Link>
+        <span className="font-medium">Week of {fmtDay(week)}</span>
+        <Link className="btn-secondary" href={`/shifts?week=${addDays(week, 7)}`}>Next →</Link>
+        <span className="text-sm text-slate-600">{(shifts ?? []).length} shifts · {open} unfilled</span>
+        <form action={copyLastWeek.bind(null, week)} className="ml-auto">
+          <button className="btn-secondary">Copy last week into this week</button>
+        </form>
+      </div>
+
+      <div className="grid md:grid-cols-7 gap-2">
+        {days.map((d) => (
+          <div key={d} className="space-y-2">
+            <div className="text-sm font-semibold">{fmtDay(d)}</div>
+            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+            {byDay(d).map((s: any) => {
+              const confirmed = s.shift_applications.filter((a: { status: string }) => a.status === "confirmed");
+              const applied = s.shift_applications.filter((a: { status: string }) => a.status === "applied").length;
+              return (
+                <Link key={s.id} href={`/shifts/${s.id}`} className={`block rounded-lg border p-2 text-xs ${STATUS_STYLE[s.status]}`}>
+                  <div className="font-semibold">{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}</div>
+                  <div>{s.sites?.name}</div>
+                  <div className="text-slate-600">{s.positions?.name}</div>
+                  <div className="mt-1">{confirmed.length}/{s.officers_needed} filled{applied ? ` · ${applied} applied` : ""}</div>
+                  {confirmed.map((a: { profiles: { first_name: string; last_name: string } }, i: number) => (
+                    <div key={i} className="text-slate-700">{a.profiles.first_name} {a.profiles.last_name}</div>
+                  ))}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      <form action={createShifts} className="card space-y-3">
+        <h2 className="font-semibold">Post a shift</h2>
+        <input type="hidden" name="week" value={week} />
+        <div className="grid sm:grid-cols-4 gap-3">
+          <div className="sm:col-span-2">
+            <label className="label">Site</label>
+            <select name="site_id" required className="input">
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              {(sites ?? []).map((s: any) => <option key={s.id} value={s.id}>{s.name} ({s.clients?.name})</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">Role</label>
+            <select name="position_id" required className="input">
+              {(positions ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </div>
+          <div><label className="label">Officers needed</label><input name="officers_needed" type="number" min={1} defaultValue={1} className="input" /></div>
+          <div><label className="label">Date</label><input name="date" type="date" required defaultValue={week} className="input" /></div>
+          <div><label className="label">Start</label><input name="start" type="time" required defaultValue="14:00" className="input" /></div>
+          <div><label className="label">End (next day if earlier)</label><input name="end" type="time" required defaultValue="22:00" className="input" /></div>
+          <div><label className="label">Repeat for how many days</label><input name="repeat_days" type="number" min={1} max={31} defaultValue={1} className="input" /></div>
+          <div><label className="label">Hourly rate (£)</label><input name="hourly_rate" type="number" step="0.01" defaultValue="13.50" className="input" /></div>
+          <div className="sm:col-span-3"><label className="label">Notes for officers</label><input name="notes" className="input" /></div>
+        </div>
+        <button className="btn" disabled={(sites ?? []).length === 0}>Post shift</button>
+        {(sites ?? []).length === 0 && <p className="text-sm text-amber-700">Add a client and site first.</p>}
+      </form>
+
+      <form action={announce} className="card space-y-3">
+        <h2 className="font-semibold">Send an announcement</h2>
+        <p className="text-sm text-slate-600">Goes by push notification to every active staff member who has notifications on.</p>
+        <textarea name="message" required className="input" rows={2} />
+        <button className="btn">Send to everyone</button>
+      </form>
+    </div>
+  );
+}
