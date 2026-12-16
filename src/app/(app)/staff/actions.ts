@@ -172,3 +172,23 @@ export async function saveVetting(id: string, form: FormData) {
   await fail((await supabase.from("vetting_files").update(update).eq("profile_id", id)).error);
   revalidatePath(`/staff/${id}`);
 }
+
+export async function addCertificate(id: string, form: FormData) {
+  await requireManager();
+  const supabase = await createClient();
+  await fail((await supabase.from("staff_certificates").insert({
+    profile_id: id,
+    name: str(form, "name"),
+    issued_on: str(form, "issued_on"),
+    expires_on: str(form, "expires_on"),
+    reference: str(form, "reference"),
+  })).error);
+  revalidatePath(`/staff/${id}`);
+}
+
+export async function deleteCertificate(staffId: string, certId: string) {
+  await requireManager();
+  const supabase = await createClient();
+  await fail((await supabase.from("staff_certificates").delete().eq("id", certId)).error);
+  revalidatePath(`/staff/${staffId}`);
+}

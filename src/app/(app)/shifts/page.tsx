@@ -35,6 +35,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold">Rota</h1>
+        <Link className="btn-secondary" href={`/shifts/calendar?month=${week.slice(0, 7)}`}>Month calendar</Link>
         <Link className="btn-secondary" href={`/shifts?week=${addDays(week, -7)}`}>← Previous</Link>
         <span className="font-medium">Week of {fmtDay(week)}</span>
         <Link className="btn-secondary" href={`/shifts?week=${addDays(week, 7)}`}>Next →</Link>

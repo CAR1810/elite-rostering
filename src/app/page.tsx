@@ -3,5 +3,5 @@ import { getMe } from "@/lib/auth";
 
 export default async function Home() {
   const me = await getMe();
-  redirect(me.role === "officer" ? "/me" : "/shifts");
+  redirect(me.role === "officer" ? "/me" : "/dashboard");
 }

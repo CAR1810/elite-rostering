@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { checklist, findGaps } from "@/lib/vetting";
-import { addAddress, addHistory, addSia, saveBank, saveVetting, updateReference, updateStaff } from "../actions";
+import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, saveBank, saveVetting, updateReference, updateStaff } from "../actions";
 
 const uk = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
 
@@ -20,7 +20,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
   const me = await requireManager();
   const supabase = await createClient();
 
-  const [{ data: p }, { data: positions }, { data: mine }, { data: sia }, { data: vetting }, { data: addresses }, { data: history }, { data: bank }] =
+  const [{ data: p }, { data: positions }, { data: mine }, { data: sia }, { data: vetting }, { data: addresses }, { data: history }, { data: bank }, { data: certs }] =
     await Promise.all([
       supabase.from("profiles").select("*").eq("id", id).maybeSingle(),
       supabase.from("positions").select("id, name, requires_sia").order("name"),
@@ -30,6 +30,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
       supabase.from("address_history").select("*").eq("profile_id", id).order("from_date", { ascending: false }),
       supabase.from("history_entries").select("*, reference_requests(*)").eq("profile_id", id).order("from_date", { ascending: false }),
       me.role === "admin" ? supabase.from("bank_details").select("*").eq("profile_id", id).maybeSingle() : Promise.resolve({ data: null }),
+      supabase.from("staff_certificates").select("*").eq("profile_id", id).order("expires_on"),
     ]);
   if (!p) notFound();
 
@@ -130,6 +131,38 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
           <button className="btn">Add licence</button>
         </form>
         <p className="text-xs text-slate-500">Check licences at <a className="underline" href="https://www.gov.uk/check-a-private-security-licence" target="_blank">the SIA register</a>.</p>
+      </section>
+
+      {/* Certificates */}
+      <section className="card space-y-3">
+        <h2 className="font-semibold">Training and certificates</h2>
+        <table className="w-full text-sm">
+          <thead className="text-left"><tr><th>Certificate</th><th>Reference</th><th>Issued</th><th>Expires</th><th></th></tr></thead>
+          <tbody>
+            {(certs ?? []).map((c) => (
+              <tr key={c.id} className="border-t">
+                <td className="py-1">{c.name}</td><td>{c.reference ?? "—"}</td><td>{uk(c.issued_on)}</td>
+                <td className={c.expires_on && c.expires_on < today ? "text-red-600" : ""}>{uk(c.expires_on)}</td>
+                <td><form action={deleteCertificate.bind(null, id, c.id)}><button className="text-xs underline">remove</button></form></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <form action={addCertificate.bind(null, id)} className="grid sm:grid-cols-5 gap-2 items-end">
+          <div>
+            <label className="label">Certificate</label>
+            <input name="name" list="cert-names" required className="input" />
+            <datalist id="cert-names">
+              <option value="Emergency First Aid at Work" /><option value="First Aid at Work" /><option value="ACT Awareness" />
+              <option value="ACT Security" /><option value="Conflict Management" /><option value="Physical Intervention" />
+              <option value="Fire Marshal" /><option value="Manual Handling" />
+            </datalist>
+          </div>
+          <Field label="Reference / number" name="reference" />
+          <Field label="Issued" name="issued_on" type="date" />
+          <Field label="Expires" name="expires_on" type="date" />
+          <button className="btn">Add certificate</button>
+        </form>
       </section>
 
       {/* Address history */}
