@@ -53,3 +53,33 @@ export function checklist(v: Vetting | null, opts: {
   ];
   return { items, done: items.filter((i) => i.done).length, total: items.length };
 }
+
+/** The eight things a staff member fills in on "My profile", and whether each is done. */
+export function profileSteps(d: {
+  profile: { photo_path?: string | null; phone?: string | null; date_of_birth?: string | null } | null;
+  siaCount: number;
+  addresses: Address[];
+  history: HistoryEntry[];
+  idDocs: number; addressDocs: number; rtwDocs: number; shareCode: string | null;
+  certCount: number;
+  hasBank: boolean;
+  declarationSignedOn: string | null;
+}) {
+  const missingDetails = [
+    !d.profile?.photo_path && "selfie",
+    !d.profile?.phone && "mobile number",
+    !d.profile?.date_of_birth && "date of birth",
+  ].filter(Boolean) as string[];
+  const steps = [
+    { title: "Photo and personal details", done: missingDetails.length === 0, detail: missingDetails.length ? `Missing ${missingDetails.join(", ")}` : "Done" },
+    { title: "SIA licence and badge photo", done: d.siaCount > 0, detail: d.siaCount ? `${d.siaCount} added` : "Not added" },
+    { title: "Addresses for 5 years", done: coversYears(d.addresses), detail: d.addresses.length ? (coversYears(d.addresses) ? `${d.addresses.length} addresses, 5 years covered` : `${d.addresses.length} added, doesn't cover 5 years yet`) : "None added" },
+    { title: "Employment and education for 5 years", done: coversYears(d.history), detail: d.history.length ? (coversYears(d.history) ? `${d.history.length} entries, no gaps` : `${d.history.length} added, ${findGaps(d.history).length} gap(s) over 31 days`) : "None added" },
+    { title: "ID, proof of address and right to work", done: d.idDocs > 0 && d.addressDocs > 0 && (d.rtwDocs > 0 || Boolean(d.shareCode)),
+      detail: [d.idDocs ? "ID ✓" : "ID missing", d.addressDocs ? "proof of address ✓" : "proof of address missing", d.rtwDocs || d.shareCode ? "right to work ✓" : "right to work missing"].join(", ") },
+    { title: "Training and certificates", done: d.certCount > 0, detail: d.certCount ? `${d.certCount} added` : "None added" },
+    { title: "Bank details", done: d.hasBank, detail: d.hasBank ? "Added" : "Not added" },
+    { title: "Signed consent and declaration", done: Boolean(d.declarationSignedOn), detail: d.declarationSignedOn ? `Signed ${new Date(d.declarationSignedOn).toLocaleDateString("en-GB")}` : "Not signed" },
+  ];
+  return { steps, done: steps.filter((s) => s.done).length, total: steps.length };
+}

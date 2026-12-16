@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { checklist, findGaps } from "@/lib/vetting";
+import { checklist, findGaps, profileSteps } from "@/lib/vetting";
 import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, verifySia, saveBank, saveVetting, updateReference, updateStaff } from "../actions";
 
 const uk = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
@@ -55,6 +55,13 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
   const outstanding = refs.filter((r: { status: string }) => r.status !== "received").length;
   const list = checklist(vetting, { addresses: addresses ?? [], history: history ?? [], referencesOutstanding: outstanding, hasValidSia, requiresSia });
   const gaps = findGaps(history ?? []);
+  const { data: hasBank } = await supabase.rpc("staff_has_bank", { p: id });
+  const prof = profileSteps({
+    profile: p, siaCount: (sia ?? []).length, addresses: addresses ?? [], history: history ?? [],
+    idDocs: (vetting?.id_document_paths ?? []).length, addressDocs: (vetting?.proof_of_address_paths ?? []).length,
+    rtwDocs: (vetting?.rtw_document_paths ?? []).length, shareCode: vetting?.rtw_share_code ?? null,
+    certCount: (certs ?? []).length, hasBank: Boolean(hasBank), declarationSignedOn: vetting?.declaration_signed_on ?? null,
+  });
 
   return (
     <div className="space-y-6">
@@ -66,6 +73,32 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
           {vetting?.submitted_on && <p className="text-sm text-slate-600">Submitted their details on {uk(vetting.submitted_on)}{vetting.declaration_name ? `, signed as "${vetting.declaration_name}"` : ""}.</p>}
         </div>
       </div>
+
+      <section className="card space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Profile: what they&apos;ve added</h2>
+          <span className="text-sm">{prof.done} of {prof.total} complete{p.user_id ? "" : " · hasn't signed in yet"}</span>
+        </div>
+        <div className="h-2 bg-slate-100 rounded"><div className="h-2 bg-green-500 rounded" style={{ width: `${(prof.done / prof.total) * 100}%` }} /></div>
+        <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+          <div><b>Email:</b> {p.email ?? "—"}</div>
+          <div><b>Mobile:</b> {p.phone ?? "—"}</div>
+          <div><b>Date of birth:</b> {uk(p.date_of_birth)}</div>
+          <div><b>Postcode:</b> {p.postcode ?? "—"}</div>
+        </div>
+        <table className="w-full text-sm">
+          <tbody>
+            {prof.steps.map((st) => (
+              <tr key={st.title} className="border-t">
+                <td className={`py-1.5 pr-2 ${st.done ? "text-green-700" : "text-red-600"}`}>{st.done ? "✓" : "✗"}</td>
+                <td className="py-1.5 pr-4 font-medium">{st.title}</td>
+                <td className={`py-1.5 ${st.done ? "text-slate-600" : "text-amber-700"}`}>{st.detail}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-xs text-slate-500">Details, addresses, history and documents are shown in full further down this page.</p>
+      </section>
 
       <section className="card space-y-2 text-sm">
         <h2 className="font-semibold">Documents uploaded</h2>

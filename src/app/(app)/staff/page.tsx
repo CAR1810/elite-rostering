@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { profileSteps } from "@/lib/vetting";
 
 const STATUS_LABEL: Record<string, string> = {
   not_started: "Not started", in_progress: "In progress", conditional: "Conditional", complete: "Complete", failed: "Failed",
@@ -20,8 +21,10 @@ export default async function StaffPage() {
   const supabase = await createClient();
   const { data: staff } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, role, phone, active, profile_positions(positions(name)), sia_licences(expires_on), vetting_files(status)")
+    .select("id, first_name, last_name, role, phone, active, photo_path, date_of_birth, profile_positions(positions(name)), sia_licences(expires_on), vetting_files(status, id_document_paths, proof_of_address_paths, rtw_document_paths, rtw_share_code, declaration_signed_on), address_history(from_date, to_date), history_entries(kind, from_date, to_date, gap_explanation), staff_certificates(id)")
     .order("last_name");
+  const { data: bankIds } = await supabase.rpc("staff_with_bank");
+  const banked = new Set(((bankIds ?? []) as { profile_id: string }[]).map((b) => b.profile_id));
 
   return (
     <div className="space-y-4">
@@ -34,7 +37,7 @@ export default async function StaffPage() {
           <thead className="bg-slate-50 text-left">
             <tr>
               <th className="p-3">Name</th><th className="p-3">Roles</th><th className="p-3">Phone</th>
-              <th className="p-3">SIA expiry</th><th className="p-3">BS 7858</th>
+              <th className="p-3">SIA expiry</th><th className="p-3">Profile</th><th className="p-3">BS 7858</th>
             </tr>
           </thead>
           <tbody>
@@ -44,19 +47,27 @@ export default async function StaffPage() {
               const latest = (s.sia_licences as { expires_on: string }[]).map((l) => l.expires_on).sort().at(-1) ?? null;
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               const vf: any = s.vetting_files;
-              const status = (Array.isArray(vf) ? vf[0]?.status : vf?.status) ?? "not_started";
+              const v = Array.isArray(vf) ? vf[0] : vf;
+              const status = v?.status ?? "not_started";
+              const prof = profileSteps({
+                profile: s, siaCount: (s.sia_licences ?? []).length, addresses: s.address_history ?? [], history: s.history_entries ?? [],
+                idDocs: (v?.id_document_paths ?? []).length, addressDocs: (v?.proof_of_address_paths ?? []).length,
+                rtwDocs: (v?.rtw_document_paths ?? []).length, shareCode: v?.rtw_share_code ?? null,
+                certCount: (s.staff_certificates ?? []).length, hasBank: banked.has(s.id), declarationSignedOn: v?.declaration_signed_on ?? null,
+              });
               return (
                 <tr key={s.id} className={`border-t ${s.active ? "" : "opacity-50"}`}>
                   <td className="p-3"><Link className="underline" href={`/staff/${s.id}`}>{s.first_name} {s.last_name}</Link>{s.role !== "officer" && <span className="ml-2 text-xs bg-slate-100 rounded px-1">{s.role}</span>}</td>
                   <td className="p-3">{positions || "—"}</td>
                   <td className="p-3">{s.phone ?? "—"}</td>
                   <td className="p-3">{expiryBadge(latest)}</td>
+                  <td className="p-3"><Link href={`/staff/${s.id}`} className={prof.done === prof.total ? "text-green-700" : "text-amber-700"}>{prof.done}/{prof.total}</Link></td>
                   <td className="p-3">{STATUS_LABEL[status]}</td>
                 </tr>
               );
             })}
             {(staff ?? []).length === 0 && (
-              <tr><td className="p-6 text-slate-500" colSpan={5}>No staff yet. Add your first staff member.</td></tr>
+              <tr><td className="p-6 text-slate-500" colSpan={6}>No staff yet. Add your first staff member.</td></tr>
             )}
           </tbody>
         </table>
