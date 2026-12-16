@@ -1,7 +1,8 @@
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
-import { fmtDay, fmtTime, hoursBetween, londonDate } from "@/lib/time";
+import { addDays, fmtDay, fmtTime, hoursBetween, londonDate } from "@/lib/time";
+import { loadTimesheet } from "@/lib/timesheets";
 import PushSetup from "@/components/PushSetup";
 import ClockButton from "@/components/ClockButton";
 import { applyForShift, clearUnavailable, requestRelease, respondToShift, setUnavailable, withdraw } from "./actions";
@@ -52,6 +53,27 @@ export default async function MyPage() {
   const mine = (apps ?? []).filter((a: Row) => a.status === "confirmed" && a.response !== "declined" && a.shifts.status !== "cancelled")
     .map((a: Row) => ({ ...a.shifts, app: a }))
     .sort((a: Row, b: Row) => a.starts_at.localeCompare(b.starts_at));
+  // Earnings: this month and last month, from manager-approved timesheets
+  const todayStr = londonDate(new Date());
+  const monthStart = `${todayStr.slice(0, 7)}-01`;
+  const nextMonth = addDays(`${todayStr.slice(0, 7)}-28`, 4).slice(0, 7) + "-01";
+  const lastMonthStart = `${addDays(monthStart, -1).slice(0, 7)}-01`;
+  const sheet = (await loadTimesheet(supabase, lastMonthStart, addDays(nextMonth, -1))).filter((r) => r.profileId === me.id);
+  const pay = (r: { hours: number | null; rate: number | null }) => (r.hours ?? 0) * (r.rate ?? 0);
+  const inMonth = (r: { rosteredStart: string }, start: string) => londonDate(r.rosteredStart) >= start && londonDate(r.rosteredStart) < (start === monthStart ? nextMonth : monthStart);
+  const earnings = [["This month", monthStart], ["Last month", lastMonthStart]].map(([label, start]) => {
+    const rows = sheet.filter((r) => inMonth(r, start));
+    const approved = rows.filter((r) => r.approved);
+    const waiting = rows.filter((r) => !r.approved && r.hours !== null);
+    const upcoming = rows.filter((r) => Date.parse(r.rosteredStart) > nowMs);
+    return {
+      label, approved,
+      approvedPay: approved.reduce((t, r) => t + pay(r), 0),
+      approvedHours: approved.reduce((t, r) => t + (r.hours ?? 0), 0),
+      waitingPay: waiting.reduce((t, r) => t + pay(r), 0), waitingCount: waiting.length,
+      upcomingPay: upcoming.reduce((t, r) => t + hoursBetween(r.rosteredStart, r.rosteredEnd) * (r.rate ?? 0), 0), upcomingCount: upcoming.length,
+    };
+  });
   const latest = sia?.[0];
   const days = latest ? Math.round((Date.parse(latest.expires_on) - Date.now()) / 864e5) : null;
 
@@ -123,6 +145,32 @@ export default async function MyPage() {
             </ShiftCard>
           );
         })}
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold">My earnings</h2>
+        {earnings.map((e) => (
+          <div key={e.label} className="border rounded-lg p-3 text-sm space-y-1">
+            <div className="flex justify-between"><b>{e.label}</b><span className="text-green-700 font-semibold">£{e.approvedPay.toFixed(2)}</span></div>
+            <div className="text-slate-600">Approved: {e.approved.length} shifts, {e.approvedHours.toFixed(2)} hours</div>
+            {e.waitingCount > 0 && <div className="text-amber-700">Waiting for approval: {e.waitingCount} shifts, about £{e.waitingPay.toFixed(2)}</div>}
+            {e.upcomingCount > 0 && <div className="text-slate-600">Still to work: {e.upcomingCount} shifts, about £{e.upcomingPay.toFixed(2)}</div>}
+            {e.approved.length > 0 && (
+              <details>
+                <summary className="cursor-pointer underline text-slate-600">Approved shifts</summary>
+                <ul className="mt-1 space-y-0.5">
+                  {e.approved.map((r) => (
+                    <li key={r.shiftId} className="flex justify-between gap-2">
+                      <span>{fmtDay(r.rosteredStart)} · {r.site} · {r.hours?.toFixed(2)} hrs</span>
+                      <span>£{pay(r).toFixed(2)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        ))}
+        <p className="text-xs text-slate-500">Amounts are before tax and other deductions. Only shifts approved by the office count towards your pay.</p>
       </section>
 
       <section className="card space-y-3">
