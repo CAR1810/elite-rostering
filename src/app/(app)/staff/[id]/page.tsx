@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { checklist, findGaps, profileSteps } from "@/lib/vetting";
-import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, verifySia, saveBank, saveVetting, updateReference, updateStaff } from "../actions";
+import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, sendSignInLink, verifySia, saveBank, saveVetting, updateReference, updateStaff } from "../actions";
 
 const uk = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
 
@@ -15,8 +15,9 @@ function Field({ label, name, type = "text", value }: { label: string; name: str
   );
 }
 
-export default async function StaffDetail({ params }: { params: Promise<{ id: string }> }) {
+export default async function StaffDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ invite?: string }> }) {
   const { id } = await params;
+  const { invite } = await searchParams;
   const me = await requireManager();
   const supabase = await createClient();
 
@@ -70,9 +71,20 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
         {url(p.photo_path) ? <img src={url(p.photo_path)!} alt="" className="w-20 h-20 rounded-full object-cover border" /> : <div className="w-20 h-20 rounded-full bg-slate-200" />}
         <div>
           <h1 className="text-2xl font-semibold">{p.first_name} {p.last_name}</h1>
+          <form action={sendSignInLink.bind(null, id)} className="mt-1">
+            <button className="btn-secondary text-xs">{p.user_id ? "Send a new sign-in link" : "Send sign-in link"}</button>
+          </form>
           {vetting?.submitted_on && <p className="text-sm text-slate-600">Submitted their details on {uk(vetting.submitted_on)}{vetting.declaration_name ? `, signed as "${vetting.declaration_name}"` : ""}.</p>}
         </div>
       </div>
+
+      {invite && (
+        <p className={`card text-sm ${invite === "sent" ? "bg-green-50 border-green-300" : "bg-red-50 border-red-300"}`}>
+          {invite === "sent" ? `Sign-in link emailed to ${p.email}. It works for 1 hour.`
+            : invite === "no-email" ? "Add an email address to their details first."
+            : `The link couldn't be sent: ${invite}. If email isn't set up yet, finish the Resend setup in Supabase.`}
+        </p>
+      )}
 
       <section className="card space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
