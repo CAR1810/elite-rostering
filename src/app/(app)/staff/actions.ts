@@ -115,7 +115,7 @@ export async function addAddress(id: string, form: FormData) {
 export async function addHistory(id: string, form: FormData) {
   await requireManager();
   const supabase = await createClient();
-  const { data, error } = await supabase.from("history_entries").insert({
+  const { error } = await supabase.from("history_entries").insert({
     profile_id: id,
     kind: str(form, "kind") ?? "employment",
     organisation: str(form, "organisation"),
@@ -127,9 +127,8 @@ export async function addHistory(id: string, form: FormData) {
     referee_name: str(form, "referee_name"),
     referee_email: str(form, "referee_email"),
     referee_phone: str(form, "referee_phone"),
-  }).select("id").single();
+  });
   await fail(error);
-  await fail((await supabase.from("reference_requests").insert({ history_entry_id: data!.id })).error);
   revalidatePath(`/staff/${id}`);
 }
 
@@ -190,5 +189,14 @@ export async function deleteCertificate(staffId: string, certId: string) {
   await requireManager();
   const supabase = await createClient();
   await fail((await supabase.from("staff_certificates").delete().eq("id", certId)).error);
+  revalidatePath(`/staff/${staffId}`);
+}
+
+export async function verifySia(staffId: string, licenceId: string) {
+  const me = await requireManager();
+  const supabase = await createClient();
+  await fail((await supabase.from("sia_licences")
+    .update({ verified_on: new Date().toISOString().slice(0, 10), verified_by: me.id })
+    .eq("id", licenceId)).error);
   revalidatePath(`/staff/${staffId}`);
 }

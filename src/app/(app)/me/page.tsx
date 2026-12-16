@@ -50,6 +50,9 @@ export default async function MyPage() {
     <div className="space-y-5 max-w-lg">
       <h1 className="text-2xl font-semibold">Hello, {me.first_name}</h1>
       <PushSetup profileId={me.id} vapidKey={VAPID_PUBLIC_KEY} />
+      <a href="/me/profile" className="card block text-sm hover:bg-slate-50">
+        <b>My profile</b>: add your photo, SIA badge, addresses, work history, documents and bank details. →
+      </a>
 
       <section className="card space-y-3">
         <h2 className="font-semibold">Available shifts</h2>

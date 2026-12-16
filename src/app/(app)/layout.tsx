@@ -16,6 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {isManager && <Link href="/staff">Staff</Link>}
             {isManager && <Link href="/clients">Clients</Link>}
             <Link href="/me">My shifts</Link>
+            <Link href="/me/profile">My profile</Link>
           </nav>
           <form action="/auth/signout" method="post" className="ml-auto">
             <button className="text-sm text-slate-300">Sign out</button>

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { checklist, findGaps } from "@/lib/vetting";
-import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, saveBank, saveVetting, updateReference, updateStaff } from "../actions";
+import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, verifySia, saveBank, saveVetting, updateReference, updateStaff } from "../actions";
 
 const uk = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
 
@@ -34,6 +34,19 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
     ]);
   if (!p) notFound();
 
+  // Signed links (1 hour) for photos and documents staff have uploaded
+  const paths = [
+    p.photo_path,
+    ...(sia ?? []).flatMap((l) => [l.badge_photo_path, l.badge_back_path]),
+    ...(certs ?? []).map((c) => c.file_path),
+    ...(vetting?.id_document_paths ?? []), ...(vetting?.proof_of_address_paths ?? []), ...(vetting?.rtw_document_paths ?? []),
+  ].filter(Boolean) as string[];
+  const signed = paths.length ? (await supabase.storage.from("staff-documents").createSignedUrls(paths, 3600)).data ?? [] : [];
+  const url = (path: string | null) => (path ? signed.find((x) => x.path === path)?.signedUrl ?? null : null);
+  const docLinks = (list: string[] | null, label: string) => (list ?? []).map((d, i) => (
+    <a key={d} href={url(d) ?? "#"} target="_blank" className="underline mr-3">{label} {i + 1}</a>
+  ));
+
   const myPositions = new Set((mine ?? []).map((m) => m.position_id));
   const requiresSia = (positions ?? []).some((pos) => myPositions.has(pos.id) && pos.requires_sia);
   const today = new Date().toISOString().slice(0, 10);
@@ -45,7 +58,21 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">{p.first_name} {p.last_name}</h1>
+      <div className="flex items-center gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {url(p.photo_path) ? <img src={url(p.photo_path)!} alt="" className="w-20 h-20 rounded-full object-cover border" /> : <div className="w-20 h-20 rounded-full bg-slate-200" />}
+        <div>
+          <h1 className="text-2xl font-semibold">{p.first_name} {p.last_name}</h1>
+          {vetting?.submitted_on && <p className="text-sm text-slate-600">Submitted their details on {uk(vetting.submitted_on)}{vetting.declaration_name ? `, signed as "${vetting.declaration_name}"` : ""}.</p>}
+        </div>
+      </div>
+
+      <section className="card space-y-2 text-sm">
+        <h2 className="font-semibold">Documents uploaded</h2>
+        <div><b>Identity:</b> {docLinks(vetting?.id_document_paths, "ID")}{!(vetting?.id_document_paths ?? []).length && "none"}</div>
+        <div><b>Proof of address:</b> {docLinks(vetting?.proof_of_address_paths, "Document")}{!(vetting?.proof_of_address_paths ?? []).length && "none"}</div>
+        <div><b>Right to work:</b> {docLinks(vetting?.rtw_document_paths, "Document")}{!(vetting?.rtw_document_paths ?? []).length && "none"}{vetting?.rtw_share_code && <> · share code <b>{vetting.rtw_share_code}</b> (<a className="underline" target="_blank" href="https://www.gov.uk/view-right-to-work">check it on GOV.UK</a>)</>}</div>
+      </section>
 
       {/* BS 7858 checklist */}
       <section className="card space-y-3">
@@ -107,12 +134,16 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
       <section className="card space-y-3">
         <h2 className="font-semibold">SIA licences</h2>
         <table className="w-full text-sm">
-          <thead className="text-left"><tr><th>Number</th><th>Type</th><th>Expires</th><th>Verified on register</th></tr></thead>
+          <thead className="text-left"><tr><th>Number</th><th>Type</th><th>Expires</th><th>Badge</th><th>Verified on register</th></tr></thead>
           <tbody>
             {(sia ?? []).map((l) => (
               <tr key={l.id} className="border-t">
                 <td className="py-1">{l.licence_number.replace(/(\d{4})(?=\d)/g, "$1 ")}</td><td>{l.licence_type}</td>
-                <td className={l.expires_on < today ? "text-red-600" : ""}>{uk(l.expires_on)}</td><td>{uk(l.verified_on)}</td>
+                <td className={l.expires_on < today ? "text-red-600" : ""}>{uk(l.expires_on)}</td>
+                <td>{url(l.badge_photo_path) && <a className="underline mr-2" target="_blank" href={url(l.badge_photo_path)!}>front</a>}{url(l.badge_back_path) && <a className="underline" target="_blank" href={url(l.badge_back_path)!}>back</a>}</td>
+                <td>{l.verified_on ? uk(l.verified_on) : (
+                  <form action={verifySia.bind(null, id, l.id)}><button className="btn-secondary text-xs">I&apos;ve checked it on the register</button></form>
+                )}</td>
               </tr>
             ))}
           </tbody>
@@ -141,7 +172,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
           <tbody>
             {(certs ?? []).map((c) => (
               <tr key={c.id} className="border-t">
-                <td className="py-1">{c.name}</td><td>{c.reference ?? "—"}</td><td>{uk(c.issued_on)}</td>
+                <td className="py-1">{c.name}{url(c.file_path) && <> · <a className="underline" target="_blank" href={url(c.file_path)!}>view</a></>}</td><td>{c.reference ?? "—"}</td><td>{uk(c.issued_on)}</td>
                 <td className={c.expires_on && c.expires_on < today ? "text-red-600" : ""}>{uk(c.expires_on)}</td>
                 <td><form action={deleteCertificate.bind(null, id, c.id)}><button className="text-xs underline">remove</button></form></td>
               </tr>

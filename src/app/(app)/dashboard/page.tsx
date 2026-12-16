@@ -40,7 +40,7 @@ export default async function Dashboard() {
   const weekEnd = londonToUtc(addDays(today, 8), "00:00").toISOString();
   const yearAgo = addDays(today, -365);
 
-  const [{ data: todays }, { data: upcoming }, { data: pending }, { data: staff }, { data: certs }] = await Promise.all([
+  const [{ data: todays }, { data: upcoming }, { data: pending }, { data: staff }, { data: certs }, { data: submitted }, { data: unchecked }] = await Promise.all([
     supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, status, sites(name), positions(name), shift_applications(status, profiles(first_name, last_name, phone))")
       .gte("starts_at", dayStart).lt("starts_at", dayEnd).neq("status", "cancelled").order("starts_at"),
     supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, sites(name), positions(name), shift_applications(status)")
@@ -51,7 +51,17 @@ export default async function Dashboard() {
       .eq("active", true),
     supabase.from("staff_certificates").select("name, expires_on, profiles!inner(id, first_name, last_name, active)")
       .lte("expires_on", in60).eq("profiles.active", true).order("expires_on"),
+    supabase.from("vetting_files").select("submitted_on, profiles!inner(id, first_name, last_name)")
+      .not("submitted_on", "is", null).in("status", ["not_started", "in_progress"]).order("submitted_on"),
+    supabase.from("sia_licences").select("profile_id, profiles!inner(id, first_name, last_name)").is("verified_on", null),
   ]);
+  const toCheck = new Map<string, { p: Row; what: string[] }>();
+  for (const v of (submitted ?? []) as Row[]) toCheck.set(v.profiles.id, { p: v.profiles, what: [`screening details submitted ${uk(v.submitted_on)}`] });
+  for (const l of (unchecked ?? []) as Row[]) {
+    const e = toCheck.get(l.profiles.id) ?? { p: l.profiles, what: [] };
+    e.what.push("SIA badge to check");
+    toCheck.set(l.profiles.id, e);
+  }
 
   const sia: { p: Row; issue: string; tone: string; sort: string }[] = [];
   const vetting: { p: Row; issue: string; sort: string }[] = [];
@@ -88,7 +98,8 @@ export default async function Dashboard() {
         <p className="text-sm text-slate-600">{fmtDay(new Date())} · signed in as {me.first_name}</p>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+        <Tile label="Staff submissions to check" value={toCheck.size} tone={toCheck.size ? "amber" : "green"} href="#tocheck" />
         <Tile label="Shifts today" value={(todays ?? []).length} tone="slate" href="#today" />
         <Tile label="Not covered, next 7 days" value={(upcoming ?? []).length} tone={(upcoming ?? []).length ? "red" : "green"} href="#uncovered" />
         <Tile label="Applications to review" value={(pending ?? []).length} tone={(pending ?? []).length ? "amber" : "green"} href="#pending" />
@@ -97,6 +108,15 @@ export default async function Dashboard() {
       </div>
 
       <div className="grid lg:grid-cols-2 gap-4">
+        <Panel id="tocheck" title="Submitted by staff, waiting for you to check" count={toCheck.size} empty="Nothing waiting to be checked.">
+          {[...toCheck.values()].map((c) => (
+            <li key={c.p.id} className="py-2 flex justify-between gap-2">
+              <Link href={`/staff/${c.p.id}`} className="underline">{name(c.p)}</Link>
+              <span className="text-amber-700">{c.what.join(" · ")}</span>
+            </li>
+          ))}
+        </Panel>
+
         <Panel id="today" title="Today's shifts" count={(todays ?? []).length} empty="No shifts today.">
           {(todays ?? []).map((s: Row) => {
             const conf = s.shift_applications.filter((a: Row) => a.status === "confirmed");
