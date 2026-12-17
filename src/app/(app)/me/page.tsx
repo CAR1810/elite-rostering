@@ -22,6 +22,7 @@ function ShiftCard({ s, children }: { s: Row; children?: React.ReactNode }) {
         {s.sites?.address}, {s.sites?.postcode} · <a className="underline" target="_blank" href={`https://www.google.com/maps/dir/?api=1&destination=${q}`}>Directions</a>
       </div>
       {s.hourly_rate && <div>£{Number(s.hourly_rate).toFixed(2)} per hour</div>}
+      {s.uniform && <div><b>Uniform:</b> {s.uniform}</div>}
       {s.notes && <div className="text-slate-600">{s.notes}</div>}
       {s.sites?.instructions && <div className="text-slate-600">Site instructions: {s.sites.instructions}</div>}
       {children}

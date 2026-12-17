@@ -2,7 +2,9 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDay, fmtTime, hoursBetween } from "@/lib/time";
-import { assignStaff, cancelShift, decide, decideRelease, sendOffers, setShiftRates } from "../actions";
+import { assignStaff, cancelShift, decide, decideRelease, sendOffers, setShiftRates, setShiftUniform } from "../actions";
+import UniformPicker from "@/components/UniformPicker";
+import { messageShift } from "../../messages/actions";
 import { replyOf } from "@/lib/replies";
 
 type Shift = { id: string; starts_at: string; ends_at: string };
@@ -21,10 +23,10 @@ function warningsFor(target: Shift, others: Shift[]) {
   return w;
 }
 
-export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string; assign?: string; pick?: string }> }) {
+export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string; assign?: string; pick?: string; messaged?: string }> }) {
   await requireManager();
   const { id } = await params;
-  const { pushed, offered, assign, pick } = await searchParams;
+  const { pushed, offered, assign, pick, messaged } = await searchParams;
   const supabase = await createClient();
 
   const { data: shift } = await supabase.from("shifts")
@@ -74,6 +76,14 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
         <p>{fmtDay(s.starts_at)}, {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} ({hoursBetween(s.starts_at, s.ends_at).toFixed(2)} hours)</p>
         <p className="text-sm text-slate-600">{s.sites?.address}, {s.sites?.postcode}</p>
         {s.notes && <p className="text-sm">Notes: {s.notes}</p>}
+        <p className="text-sm">Uniform: {s.uniform ?? <span className="text-amber-700">not set</span>}</p>
+        <details className="text-sm">
+          <summary className="cursor-pointer underline text-slate-600">Change uniform for this shift</summary>
+          <form action={setShiftUniform.bind(null, id)} className="space-y-2 mt-2">
+            <UniformPicker value={s.uniform} />
+            <button className="btn-secondary">Save uniform</button>
+          </form>
+        </details>
         <p className="text-sm font-medium">{confirmed}/{s.officers_needed} confirmed · status: {s.status}</p>
         <form action={setShiftRates.bind(null, id)} className="flex flex-wrap items-end gap-2 text-sm pt-2">
           <div><label className="label">Charge (£/hr)</label><input name="charge_rate" type="number" step="0.01" min={0} defaultValue={charge?.charge_rate ?? ""} className="input w-28" /></div>
@@ -169,6 +179,15 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
           );
         })}
       </section>
+
+      {confirmed > 0 && (
+        <form action={messageShift.bind(null, id)} className="card space-y-2">
+          <h2 className="font-semibold">Message everyone booked on this shift</h2>
+          {messaged && <p className="text-sm text-green-700">Sent to {messaged} staff.</p>}
+          <textarea name="body" required rows={2} className="input" placeholder="e.g. Please arrive 15 minutes early for a briefing" />
+          <button className="btn-secondary">Send to {confirmed} staff</button>
+        </form>
+      )}
 
       {s.status !== "cancelled" && (
         <form action={assignStaff.bind(null, id)} className="card space-y-3">

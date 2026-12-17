@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireManager } from "@/lib/auth";
+import { uniformFromForm } from "@/lib/uniform";
 
 const str = (f: FormData, k: string) => {
   const v = (f.get(k) ?? "").toString().trim();
@@ -54,6 +55,7 @@ async function siteFields(form: FormData) {
     postcode,
     clock_radius_m: Number(str(form, "clock_radius_m") ?? 200),
     instructions: str(form, "instructions"),
+    uniform: uniformFromForm(form),
     default_position_id: str(form, "default_position_id"),
     ...(await locate(postcode)),
   };

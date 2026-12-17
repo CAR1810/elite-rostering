@@ -71,9 +71,12 @@ export default async function StaffDetail({ params, searchParams }: { params: Pr
         {url(p.photo_path) ? <img src={url(p.photo_path)!} alt="" className="w-20 h-20 rounded-full object-cover border" /> : <div className="w-20 h-20 rounded-full bg-slate-200" />}
         <div>
           <h1 className="text-2xl font-semibold">{p.first_name} {p.last_name}</h1>
-          <form action={sendSignInLink.bind(null, id)} className="mt-1">
-            <button className="btn-secondary text-xs">{p.user_id ? "Send a new sign-in link" : "Send sign-in link"}</button>
-          </form>
+          <div className="flex gap-2 mt-1">
+            <form action={sendSignInLink.bind(null, id)}>
+              <button className="btn-secondary text-xs">{p.user_id ? "Send a new sign-in link" : "Send sign-in link"}</button>
+            </form>
+            <a href={`/messages/${id}`} className="btn-secondary text-xs">Message</a>
+          </div>
           {vetting?.submitted_on && <p className="text-sm text-slate-600">Submitted their details on {uk(vetting.submitted_on)}{vetting.declaration_name ? `, signed as "${vetting.declaration_name}"` : ""}.</p>}
         </div>
       </div>

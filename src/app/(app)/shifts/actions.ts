@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireManager } from "@/lib/auth";
 import { sendPush } from "@/lib/push";
 import { addDays, fmtDay, fmtTime, londonToUtc } from "@/lib/time";
+import { uniformFromForm } from "@/lib/uniform";
 
 const str = (f: FormData, k: string) => {
   const v = (f.get(k) ?? "").toString().trim();
@@ -43,6 +44,7 @@ export async function createShifts(form: FormData) {
         notes: str(form, "notes"),
         event_id: eventId,
         event_name: eventName,
+        uniform: form.get("uniform_custom") === "on" ? uniformFromForm(form) : null,
         created_by: me.id,
       });
     }
@@ -69,7 +71,7 @@ export async function copyLastWeek(week: string) {
   for (const s of data ?? []) if (s.event_id && !newEventIds.has(s.event_id)) newEventIds.set(s.event_id, crypto.randomUUID());
   const rows = (data ?? []).map((s) => ({
     site_id: s.site_id, position_id: s.position_id, officers_needed: s.officers_needed,
-    hourly_rate: s.hourly_rate, notes: s.notes, created_by: me.id, event_name: s.event_name,
+    hourly_rate: s.hourly_rate, notes: s.notes, created_by: me.id, event_name: s.event_name, uniform: s.uniform,
     event_id: s.event_id ? newEventIds.get(s.event_id) ?? null : null,
     starts_at: new Date(Date.parse(s.starts_at) + week7).toISOString(),
     ends_at: new Date(Date.parse(s.ends_at) + week7).toISOString(),
@@ -189,5 +191,13 @@ export async function setShiftRates(shiftId: string, form: FormData) {
   if (error) throw new Error(error.message);
   const { error: e2 } = await supabase.from("shift_charges").upsert({ shift_id: shiftId, charge_rate: charge });
   if (e2) throw new Error(e2.message);
+  revalidatePath(`/shifts/${shiftId}`);
+}
+
+export async function setShiftUniform(shiftId: string, form: FormData) {
+  await requireManager();
+  const supabase = await createClient();
+  const { error } = await supabase.from("shifts").update({ uniform: uniformFromForm(form) }).eq("id", shiftId);
+  if (error) throw new Error(error.message);
   revalidatePath(`/shifts/${shiftId}`);
 }

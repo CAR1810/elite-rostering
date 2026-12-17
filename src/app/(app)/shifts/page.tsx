@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc, weekStart } from "@/lib/time";
 import { announce, copyLastWeek, createShifts } from "./actions";
 import ShiftSlots from "@/components/ShiftSlots";
+import UniformPicker from "@/components/UniformPicker";
 
 const STATUS_STYLE: Record<string, string> = {
   open: "border-amber-300 bg-amber-50",
@@ -89,6 +90,13 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
           <div><label className="label">Pay rate (£/hr)</label><input name="hourly_rate" type="number" step="0.01" placeholder="Site rate" className="input" /></div>
           <div><label className="label">Charge rate (£/hr)</label><input name="charge_rate" type="number" step="0.01" placeholder="Site rate" className="input" /></div>
           <div className="sm:col-span-3 text-xs text-slate-500">Leave the rates blank to use the rates set on the site.</div>
+          <details className="sm:col-span-4 text-sm">
+            <summary className="cursor-pointer underline">Uniform: the site&apos;s usual uniform is used. Change it for this posting</summary>
+            <div className="mt-2 space-y-2">
+              <label className="flex items-center gap-2"><input type="checkbox" name="uniform_custom" /> Use this uniform instead of the site&apos;s</label>
+              <UniformPicker />
+            </div>
+          </details>
           <div className="sm:col-span-3"><label className="label">Notes for officers</label><input name="notes" className="input" /></div>
         </div>
         <button className="btn" disabled={(sites ?? []).length === 0}>Post shift</button>

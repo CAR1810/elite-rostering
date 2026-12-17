@@ -1,3 +1,4 @@
+import UniformPicker from "@/components/UniformPicker";
 // Shared form fields for adding and editing a site.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default function SiteFields({ site, positions }: { site?: any; positions: { id: string; name: string }[] }) {
@@ -16,6 +17,7 @@ export default function SiteFields({ site, positions }: { site?: any; positions:
           </select>
         </div>
       </div>
+      <div><label className="label">Usual uniform at this site</label><UniformPicker value={site?.uniform} /></div>
       <div><label className="label">Site instructions for officers</label><textarea name="instructions" defaultValue={site?.instructions ?? ""} className="input" rows={2} /></div>
     </>
   );

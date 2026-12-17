@@ -1,4 +1,5 @@
-// Sends web push notifications to officers. Only managers and admins may call it.
+// Sends web push notifications. Managers and admins can notify anyone;
+// officers can only notify the managers and admins (e.g. when they send a message).
 // Body: { profile_ids: string[], title: string, body: string, url?: string }
 // VAPID keys live in private.settings (never in the browser or in git).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -31,9 +32,14 @@ Deno.serve(async (req) => {
     if (!user) return new Response("Unauthorised", { status: 401, headers: cors });
 
     const [me] = await sql`select role from public.profiles where user_id = ${user.id} and active`;
-    if (!me || !["admin", "manager"].includes(me.role)) return new Response("Forbidden", { status: 403, headers: cors });
+    if (!me) return new Response("Forbidden", { status: 403, headers: cors });
 
-    const { profile_ids, title, body, url } = await req.json();
+    const input = await req.json();
+    const { title, body, url } = input;
+    let profile_ids = input.profile_ids;
+    if (!["admin", "manager"].includes(me.role)) {
+      profile_ids = (await sql`select id from public.profiles where active and role in ('admin','manager')`).map((r) => r.id);
+    }
     if (!Array.isArray(profile_ids) || profile_ids.length === 0) {
       return Response.json({ sent: 0, failed: 0 }, { headers: cors });
     }
