@@ -4,10 +4,12 @@
 // - managers an alert when a shift starting in the next 12 hours still isn't filled
 // - officers and managers SIA licence expiry alerts at 90, 30 and 7 days (daytime only)
 // - managers an alert when an officer declines a booked shift or asks to be released
+// - once a night: deletes clock-in/out photos from shifts that ended over 12 months ago (GDPR)
 // Each alert is sent once (private.alerts_sent). Protected by a shared secret header.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import postgres from "npm:postgres@3";
 import webpush from "npm:web-push@3";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 
@@ -132,6 +134,27 @@ Deno.serve(async (req) => {
     if (r.release_requested_at && r.response !== "declined" && await once(`release:${r.shift_id}:${r.profile_id}:${new Date(r.release_requested_at).getTime()}`)) {
       await push(managers, "Release requested", `${who} asked to be released from ${where} (${RELEASE[r.release_reason] ?? r.release_reason})${r.release_note ? `: ${r.release_note}` : ""}.`, `/shifts/${r.shift_id}`);
       log.push(`release ${r.profile_id}`);
+    }
+  }
+
+  // 6. Nightly: delete clock photos older than 12 months
+  const today = fmt(new Date(), { year: "numeric", month: "2-digit", day: "2-digit" });
+  if (hour === 3 && await once(`purge:${today}`)) {
+    const old = await sql`
+      select a.shift_id, a.profile_id, a.clock_in_photo_path, a.clock_out_photo_path
+      from public.attendance a join public.shifts s on s.id = a.shift_id
+      where s.ends_at < now() - interval '12 months'
+        and (a.clock_in_photo_path is not null or a.clock_out_photo_path is not null)
+      limit 1000`;
+    const paths = old.flatMap((r) => [r.clock_in_photo_path, r.clock_out_photo_path]).filter(Boolean) as string[];
+    if (paths.length) {
+      const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage.from("staff-documents");
+      for (let i = 0; i < paths.length; i += 100) await storage.remove(paths.slice(i, i + 100));
+      for (const r of old) {
+        await sql`update public.attendance set clock_in_photo_path = null, clock_out_photo_path = null
+                  where shift_id = ${r.shift_id} and profile_id = ${r.profile_id}`;
+      }
+      log.push(`purged ${paths.length} photos`);
     }
   }
 

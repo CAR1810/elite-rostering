@@ -62,6 +62,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
           <a className="underline" href={exportQ("xlsx", true)}>Excel, approved only</a>
           <a className="underline" href={exportQ("csv", true)}>CSV, approved only</a>
           <a className="underline text-slate-500" href={exportQ("xlsx", false)}>Excel, everything</a>
+          <Link className="underline ml-auto" href="/timesheets/compare">Pilot check: compare with Ubeya</Link>
         </div>
       </div>
 

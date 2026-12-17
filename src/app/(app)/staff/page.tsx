@@ -30,7 +30,7 @@ export default async function StaffPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Staff</h1>
-        <Link href="/staff/new" className="btn">Add staff member</Link>
+        <div className="flex gap-2"><Link href="/staff/import" className="btn-secondary">Import from spreadsheet</Link><Link href="/staff/new" className="btn">Add staff member</Link></div>
       </div>
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">

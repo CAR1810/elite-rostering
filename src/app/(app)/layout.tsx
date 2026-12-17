@@ -26,6 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {isManager && <Link href="/staff">Staff</Link>}
             {isManager && <Link href="/invitations">Invitations</Link>}
             {isManager && <Link href="/clients">Clients</Link>}
+            {me.role === "admin" && <Link href="/audit">Audit log</Link>}
             {isManager && <Link href="/messages">Messages{badge(officeUnread)}</Link>}
             <Link href="/me">My shifts</Link>
             <Link href="/me/profile">My profile</Link>
