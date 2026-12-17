@@ -3,6 +3,7 @@ import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc, weekStart } from "@/lib/time";
 import { announce, copyLastWeek, createShifts } from "./actions";
+import ShiftSlots from "@/components/ShiftSlots";
 
 const STATUS_STYLE: Record<string, string> = {
   open: "border-amber-300 bg-amber-50",
@@ -20,7 +21,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
 
   const [{ data: shifts }, { data: sites }, { data: positions }] = await Promise.all([
     supabase.from("shifts")
-      .select("id, starts_at, ends_at, officers_needed, status, sites(name, clients(name)), positions(name), shift_applications(status, response, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
+      .select("id, starts_at, ends_at, officers_needed, status, event_name, sites(name, clients(name)), positions(name), shift_applications(status, response, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
       .gte("starts_at", from).lt("starts_at", to).order("starts_at"),
     supabase.from("sites").select("id, name, clients(name)").eq("active", true).order("name"),
     supabase.from("positions").select("id, name").order("name"),
@@ -55,6 +56,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
               const applied = s.shift_applications.filter((a: { status: string }) => a.status === "applied").length;
               return (
                 <Link key={s.id} href={`/shifts/${s.id}`} className={`block rounded-lg border p-2 text-xs ${STATUS_STYLE[s.status]}`}>
+                  {s.event_name && <div className="font-medium text-indigo-700 truncate">{s.event_name}</div>}
                   <div className="font-semibold">{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}</div>
                   <div>{s.sites?.name}</div>
                   <div className="text-slate-600">{s.positions?.name}</div>
@@ -80,17 +82,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
               {(sites ?? []).map((s: any) => <option key={s.id} value={s.id}>{s.name} ({s.clients?.name})</option>)}
             </select>
           </div>
-          <div>
-            <label className="label">Role</label>
-            <select name="position_id" required className="input">
-              {(positions ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </div>
-          <div><label className="label">Officers needed</label><input name="officers_needed" type="number" min={1} defaultValue={1} className="input" /></div>
+          <div className="sm:col-span-2"><label className="label">Event name (optional, e.g. Summer Festival)</label><input name="event_name" className="input" /></div>
           <div><label className="label">Date</label><input name="date" type="date" required defaultValue={week} className="input" /></div>
-          <div><label className="label">Start</label><input name="start" type="time" required defaultValue="14:00" className="input" /></div>
-          <div><label className="label">End (next day if earlier)</label><input name="end" type="time" required defaultValue="22:00" className="input" /></div>
           <div><label className="label">Repeat for how many days</label><input name="repeat_days" type="number" min={1} max={31} defaultValue={1} className="input" /></div>
+          <div className="sm:col-span-4"><ShiftSlots positions={positions ?? []} /></div>
           <div><label className="label">Pay rate (£/hr)</label><input name="hourly_rate" type="number" step="0.01" placeholder="Site rate" className="input" /></div>
           <div><label className="label">Charge rate (£/hr)</label><input name="charge_rate" type="number" step="0.01" placeholder="Site rate" className="input" /></div>
           <div className="sm:col-span-3 text-xs text-slate-500">Leave the rates blank to use the rates set on the site.</div>

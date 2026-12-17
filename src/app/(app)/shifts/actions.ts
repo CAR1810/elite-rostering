@@ -12,30 +12,40 @@ const str = (f: FormData, k: string) => {
   return v === "" ? null : v;
 };
 
-/** Create one shift, or the same shift on several days. Overnight shifts end the next day. */
+/** Create shifts: one or more start times (each with its own role and staff count), optionally
+ *  repeated over several days. Several start times are grouped as one event. Overnight shifts end the next day. */
 export async function createShifts(form: FormData) {
   const me = await requireManager();
   const supabase = await createClient();
   const date = str(form, "date")!;
-  const start = str(form, "start")!;
-  const end = str(form, "end")!;
   const repeatDays = Math.max(1, Math.min(31, Number(str(form, "repeat_days") ?? 1)));
+  const positions = form.getAll("slot_position").map(String);
+  const counts = form.getAll("slot_count").map(Number);
+  const starts = form.getAll("slot_start").map(String);
+  const ends = form.getAll("slot_end").map(String);
+  const eventName = str(form, "event_name");
+  const grouped = positions.length > 1 || Boolean(eventName);
   const rows = [];
   for (let i = 0; i < repeatDays; i++) {
     const day = addDays(date, i);
-    const startsAt = londonToUtc(day, start);
-    let endsAt = londonToUtc(day, end);
-    if (endsAt <= startsAt) endsAt = londonToUtc(addDays(day, 1), end);
-    rows.push({
-      site_id: str(form, "site_id"),
-      position_id: str(form, "position_id"),
-      starts_at: startsAt.toISOString(),
-      ends_at: endsAt.toISOString(),
-      officers_needed: Number(str(form, "officers_needed") ?? 1),
-      hourly_rate: str(form, "hourly_rate"),
-      notes: str(form, "notes"),
-      created_by: me.id,
-    });
+    const eventId = grouped ? crypto.randomUUID() : null;
+    for (let j = 0; j < positions.length; j++) {
+      const startsAt = londonToUtc(day, starts[j]);
+      let endsAt = londonToUtc(day, ends[j]);
+      if (endsAt <= startsAt) endsAt = londonToUtc(addDays(day, 1), ends[j]);
+      rows.push({
+        site_id: str(form, "site_id"),
+        position_id: positions[j],
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
+        officers_needed: Math.max(1, counts[j] || 1),
+        hourly_rate: str(form, "hourly_rate"),
+        notes: str(form, "notes"),
+        event_id: eventId,
+        event_name: eventName,
+        created_by: me.id,
+      });
+    }
   }
   const { data: made, error } = await supabase.from("shifts").insert(rows).select("id");
   if (error) throw new Error(error.message);
@@ -55,9 +65,12 @@ export async function copyLastWeek(week: string) {
   const to = londonToUtc(week, "00:00").toISOString();
   const { data } = await supabase.from("shifts").select("*").gte("starts_at", from).lt("starts_at", to).neq("status", "cancelled");
   const week7 = 7 * 864e5;
+  const newEventIds = new Map<string, string>();
+  for (const s of data ?? []) if (s.event_id && !newEventIds.has(s.event_id)) newEventIds.set(s.event_id, crypto.randomUUID());
   const rows = (data ?? []).map((s) => ({
     site_id: s.site_id, position_id: s.position_id, officers_needed: s.officers_needed,
-    hourly_rate: s.hourly_rate, notes: s.notes, created_by: me.id,
+    hourly_rate: s.hourly_rate, notes: s.notes, created_by: me.id, event_name: s.event_name,
+    event_id: s.event_id ? newEventIds.get(s.event_id) ?? null : null,
     starts_at: new Date(Date.parse(s.starts_at) + week7).toISOString(),
     ends_at: new Date(Date.parse(s.ends_at) + week7).toISOString(),
   }));

@@ -32,6 +32,10 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
     .eq("id", id).maybeSingle();
   if (!shift) notFound();
 
+  const { data: eventShifts } = shift.event_id
+    ? await supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, status, positions(name), shift_applications(status, response)")
+        .eq("event_id", shift.event_id).order("starts_at")
+    : { data: null };
   const { data: charge } = await supabase.from("shift_charges").select("charge_rate").eq("shift_id", id).maybeSingle();
   const [{ data: eligible }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }] = await Promise.all([
     supabase.rpc("eligible_officers", { p_shift: id }),
@@ -65,6 +69,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
   return (
     <div className="space-y-6">
       <div className="card space-y-1">
+        {s.event_name && <div className="text-sm font-medium text-indigo-700">{s.event_name}</div>}
         <h1 className="text-xl font-semibold">{s.positions?.name} · {s.sites?.name}</h1>
         <p>{fmtDay(s.starts_at)}, {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} ({hoursBetween(s.starts_at, s.ends_at).toFixed(2)} hours)</p>
         <p className="text-sm text-slate-600">{s.sites?.address}, {s.sites?.postcode}</p>
@@ -84,6 +89,29 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
           <form action={cancelShift.bind(null, id)}><button className="text-sm text-red-600 underline">Cancel this shift</button></form>
         )}
       </div>
+
+      {eventShifts && eventShifts.length > 1 && (() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const booked = (e: any) => e.shift_applications.filter((a: any) => a.status === "confirmed" && a.response !== "declined").length;
+        const live = eventShifts.filter((e) => e.status !== "cancelled");
+        const need = live.reduce((t, e) => t + e.officers_needed, 0);
+        const have = live.reduce((t, e) => t + Math.min(booked(e), e.officers_needed), 0);
+        return (
+          <section className="card space-y-2">
+            <h2 className="font-semibold">{s.event_name ?? "This event"}: {eventShifts.length} start times · {have}/{need} staff booked</h2>
+            <ul className="text-sm divide-y">
+              {eventShifts.map((e) => (
+                <li key={e.id} className={`py-1.5 flex justify-between gap-2 ${e.id === id ? "font-semibold" : ""}`}>
+                  <a href={`/shifts/${e.id}`} className="underline">{fmtTime(e.starts_at)}–{fmtTime(e.ends_at)} · {(e.positions as unknown as { name: string } | null)?.name}</a>
+                  <span className={e.status === "cancelled" ? "text-slate-400" : booked(e) >= e.officers_needed ? "text-green-700" : "text-red-600"}>
+                    {e.status === "cancelled" ? "cancelled" : `${booked(e)}/${e.officers_needed}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })()}
 
       {pushed !== undefined && (
         <p className="card text-sm bg-green-50 border-green-300">
