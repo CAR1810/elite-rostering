@@ -21,7 +21,7 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
 
   const [{ data: invites }, { data: offers }, { data: apps }] = await Promise.all([
     supabase.from("sign_in_invites")
-      .select("id, sent_at, error, staff:profiles!sign_in_invites_profile_id_fkey(id, first_name, last_name, user_id), sender:profiles!sign_in_invites_sent_by_fkey(id, first_name, last_name)")
+      .select("id, sent_at, error, method, staff:profiles!sign_in_invites_profile_id_fkey(id, first_name, last_name, user_id), sender:profiles!sign_in_invites_sent_by_fkey(id, first_name, last_name)")
       .order("sent_at", { ascending: false }).limit(300),
     supabase.from("shift_offers")
       .select("shift_id, profile_id, sent_at, profiles(id, first_name, last_name), shifts(id, starts_at, ends_at, status, sites(name, clients(name)), positions(name))")
@@ -54,12 +54,12 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
                     <td className="p-3">{staff ? <Link className="underline" href={`/staff/${staff.id}`}>{name(staff)}</Link> : "Unknown"}</td>
                     <td className="p-3">{when(i.sent_at)}</td>
                     <td className="p-3">{name(i.sender as unknown as Person)}</td>
-                    <td className="p-3">{i.error ? <span className="text-red-600">Failed: {i.error}</span> : <span className="text-green-700">Email sent</span>}</td>
+                    <td className="p-3">{i.error ? <span className="text-red-600">Failed: {i.error}</span> : i.method === "link" ? <span className="text-green-700">Password link created</span> : <span className="text-green-700">Email sent</span>}</td>
                     <td className="p-3">{staff?.user_id ? <span className="text-green-700">Yes</span> : <span className="text-amber-700">Not yet</span>}</td>
                   </tr>
                 );
               })}
-              {!invites?.length && <tr><td colSpan={5} className="p-3 text-slate-500">No sign-in invites sent yet. Send one from a staff member&apos;s record.</td></tr>}
+              {!invites?.length && <tr><td colSpan={5} className="p-3 text-slate-500">No sign-in invites yet. Create an invite link from a staff member&apos;s record.</td></tr>}
             </tbody>
           </table>
         </div>
