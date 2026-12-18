@@ -17,6 +17,8 @@ export type TimesheetRow = {
   originalIn: string | null;   // what the officer actually tapped
   originalOut: string | null;
   adjusted: boolean;
+  /** Clock time came from the phone after it had no signal */
+  sentLate: boolean;
   adjustReason: string | null;
   breakMinutes: number;
   hours: number | null;        // worked hours minus breaks, 2 dp; null until clocked in and out
@@ -74,6 +76,7 @@ export async function loadTimesheet(supabase: SupabaseClient, from: string, to: 
       rosteredStart: s.starts_at, rosteredEnd: s.ends_at,
       clockIn, clockOut, originalIn: t?.clock_in_at ?? null, originalOut: t?.clock_out_at ?? null,
       adjusted: Boolean(t?.adjusted_in_at || t?.adjusted_out_at || breakMinutes),
+      sentLate: Boolean(t?.clock_in_sent_late || t?.clock_out_sent_late),
       adjustReason: t?.adjust_reason ?? null,
       breakMinutes, hours,
       rate: s.hourly_rate != null ? Number(s.hourly_rate) : null,

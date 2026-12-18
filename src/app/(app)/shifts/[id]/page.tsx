@@ -155,8 +155,8 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
                   const at = attFor(a.profile_id);
                   return (
                     <div className="flex flex-wrap gap-4 mt-1">
-                      <span>{at?.clock_in_at ? `Clocked in ${fmtTime(at.clock_in_at)} (${at.clock_in_distance_m} m from site)` : "Not clocked in"}</span>
-                      {at?.clock_out_at && <span>Clocked out {fmtTime(at.clock_out_at)}</span>}
+                      <span>{at?.clock_in_at ? `Clocked in ${fmtTime(at.clock_in_at)} (${at.clock_in_distance_m} m from site)` : "Not clocked in"}{at?.clock_in_sent_late && <SentLate />}</span>
+                      {at?.clock_out_at && <span>Clocked out {fmtTime(at.clock_out_at)}{at?.clock_out_sent_late && <SentLate />}</span>}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       {photo(at?.clock_in_photo_path) && <a href={photo(at.clock_in_photo_path)!} target="_blank"><img src={photo(at.clock_in_photo_path)!} alt="Clock-in photo" className="h-16 rounded border" /></a>}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -237,5 +237,12 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
         </form>
       )}
     </div>
+  );
+}
+
+function SentLate() {
+  return (
+    <span title="The phone had no signal. This time was taken from the phone when the photo was taken, and sent later. Check the photo stamp."
+      className="ml-1.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">sent later from phone</span>
   );
 }

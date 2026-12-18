@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { listQueue, NetworkError, QUEUE_EVENT, saveToQueue, sendClock } from "@/lib/clockQueue";
 
 type Pos = { lat: number; lng: number; accuracy: number };
 
@@ -22,10 +22,21 @@ export default function ClockButton({ shiftId, profileId, siteName, action }: { 
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const [step, setStep] = useState<"idle" | "locating" | "camera" | "saving" | "done">("idle");
+  const [step, setStep] = useState<"idle" | "locating" | "camera" | "saving" | "queued" | "done">("idle");
   const [pos, setPos] = useState<Pos | null>(null);
   const [error, setError] = useState("");
   const label = action === "in" ? "Clock in" : "Clock out";
+
+  // If this clock-in is waiting on the phone to be sent, show that instead of the button
+  const checkQueue = useCallback(async () => {
+    const waiting = (await listQueue()).some((r) => r.shiftId === shiftId && r.action === action && !r.error);
+    setStep((cur) => (waiting ? "queued" : cur === "queued" ? "done" : cur));
+  }, [shiftId, action]);
+  useEffect(() => {
+    checkQueue();
+    window.addEventListener(QUEUE_EVENT, checkQueue);
+    return () => window.removeEventListener(QUEUE_EVENT, checkQueue);
+  }, [checkQueue]);
 
   const stop = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; };
 
@@ -68,12 +79,19 @@ export default function ClockButton({ shiftId, profileId, siteName, action }: { 
       lines.forEach((t, i) => ctx.fillText(t, fs * 0.6, h - fs * 4.4 + fs * 1.25 * (i + 1)));
       const blob: Blob = await new Promise((r) => canvas.toBlob((b) => r(b!), "image/jpeg", 0.8));
 
-      const supabase = createClient();
-      const path = `${profileId}/clock-${action}-${shiftId}-${now.getTime()}.jpg`;
-      const up = await supabase.storage.from("staff-documents").upload(path, blob, { contentType: "image/jpeg" });
-      if (up.error) throw new Error("Photo upload failed. Check your signal and try again.");
-      const { error } = await supabase.rpc("clock", { p_shift: shiftId, p_action: action, p_lat: pos.lat, p_lng: pos.lng, p_accuracy: pos.accuracy, p_photo: path });
-      if (error) throw new Error(error.message);
+      const record = {
+        id: `${shiftId}-${action}-${now.getTime()}`, shiftId, profileId, action, siteName,
+        lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, takenAt: now.toISOString(),
+        path: `${profileId}/clock-${action}-${shiftId}-${now.getTime()}.jpg`, photo: blob,
+      };
+      try {
+        await sendClock(record);
+      } catch (e) {
+        if (!(e instanceof NetworkError)) throw e;
+        await saveToQueue(record);
+        setStep("queued");
+        return;
+      }
       setStep("done");
       router.refresh();
     } catch (e) {
@@ -82,7 +100,17 @@ export default function ClockButton({ shiftId, profileId, siteName, action }: { 
     }
   }
 
-  if (step === "done") return <p className="text-green-700 font-medium">✓ {action === "in" ? "Clocked in" : "Clocked out"}</p>;
+  if (step === "queued") {
+    return (
+      <div className="space-y-2">
+        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-3 text-sm text-amber-900">
+        <b>Saved on your phone.</b> No signal right now, so your clock {action} will be sent automatically when you&apos;re back online. Your time is recorded as when you took the photo.
+        </div>
+        {action === "in" && <ClockButton shiftId={shiftId} profileId={profileId} siteName={siteName} action="out" />}
+      </div>
+    );
+  }
+  if (step === "done") return <p className="rounded-xl bg-green-100 text-green-800 px-3 py-3 font-medium text-center">✓ {action === "in" ? "Clocked in" : "Clocked out"}</p>;
 
   return (
     <div className="space-y-2">
@@ -90,16 +118,16 @@ export default function ClockButton({ shiftId, profileId, siteName, action }: { 
         <div className="space-y-2">
           <video ref={videoRef} playsInline muted className="w-full rounded-lg bg-black" />
           <div className="flex gap-2">
-            <button onClick={snap} disabled={step === "saving"} className="btn grow">{step === "saving" ? "Saving..." : `Take photo and ${label.toLowerCase()}`}</button>
+            <button onClick={snap} disabled={step === "saving"} className="btn grow bg-green-600">{step === "saving" ? "Saving..." : `Take photo and ${label.toLowerCase()}`}</button>
             <button onClick={() => { stop(); setStep("idle"); }} className="btn-secondary">Cancel</button>
           </div>
         </div>
       ) : (
-        <button onClick={start} disabled={step === "locating"} className={`btn w-full ${action === "in" ? "bg-green-700" : ""}`}>
+        <button onClick={start} disabled={step === "locating"} className={`btn w-full ${action === "in" ? "bg-green-600 hover:bg-green-500" : "bg-white text-slate-900 hover:bg-slate-100"}`}>
           {step === "locating" ? "Finding your location..." : label}
         </button>
       )}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="rounded-lg bg-red-50 text-red-700 px-3 py-2 text-sm">{error}</p>}
     </div>
   );
 }
