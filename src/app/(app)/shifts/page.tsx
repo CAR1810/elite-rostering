@@ -5,6 +5,7 @@ import { addDays, fmtDay, fmtTime, londonDate, londonToUtc, weekStart } from "@/
 import { announce, copyLastWeek, createShifts } from "./actions";
 import ShiftSlots from "@/components/ShiftSlots";
 import UniformPicker from "@/components/UniformPicker";
+import { ShiftStaff, StaffLegend, needsAction } from "@/components/ShiftStaff";
 
 const STATUS_STYLE: Record<string, string> = {
   open: "border-amber-300 bg-amber-50",
@@ -22,7 +23,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
 
   const [{ data: shifts }, { data: sites }, { data: positions }] = await Promise.all([
     supabase.from("shifts")
-      .select("id, starts_at, ends_at, officers_needed, status, event_name, sites(name, clients(name)), positions(name), shift_applications(status, response, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
+      .select("id, starts_at, ends_at, officers_needed, status, event_name, sites(name, clients(name)), positions(name), shift_applications(status, response, release_reason, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
       .gte("starts_at", from).lt("starts_at", to).order("starts_at"),
     supabase.from("sites").select("id, name, clients(name)").eq("active", true).order("name"),
     supabase.from("positions").select("id, name").order("name"),
@@ -47,6 +48,8 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         </form>
       </div>
 
+      <StaffLegend />
+
       <div className="grid md:grid-cols-7 gap-2">
         {days.map((d) => (
           <div key={d} className="space-y-2">
@@ -57,14 +60,13 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
               const applied = s.shift_applications.filter((a: { status: string }) => a.status === "applied").length;
               return (
                 <Link key={s.id} href={`/shifts/${s.id}`} className={`block rounded-lg border p-2 text-xs ${STATUS_STYLE[s.status]}`}>
+                  {needsAction(s.shift_applications) && <div className="mb-1 rounded bg-red-600 px-1 text-[10px] font-semibold text-white">Needs action</div>}
                   {s.event_name && <div className="font-medium text-indigo-700 truncate">{s.event_name}</div>}
                   <div className="font-semibold">{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}</div>
                   <div>{s.sites?.name}</div>
                   <div className="text-slate-600">{s.positions?.name}</div>
                   <div className="mt-1">{confirmed.length}/{s.officers_needed} filled{applied ? ` · ${applied} applied` : ""}</div>
-                  {confirmed.map((a: { profiles: { first_name: string; last_name: string } }, i: number) => (
-                    <div key={i} className="text-slate-700">{a.profiles.first_name} {a.profiles.last_name}</div>
-                  ))}
+                  <ShiftStaff apps={s.shift_applications} />
                 </Link>
               );
             })}
