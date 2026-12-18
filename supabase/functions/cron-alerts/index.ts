@@ -1,9 +1,11 @@
 // Runs every 5 minutes (pg_cron). Sends:
-// - officers a reminder 2 hours before a confirmed shift
+// - officers an "Are you still attending, on time?" check 2 hours before (Yes / No buttons); managers are
+//   told if there's no answer an hour later, or the officer says they're running late
 // - officers and all managers an alert when someone hasn't clocked in 10 minutes after the start
 // - managers an alert when a shift starting in the next 12 hours still isn't filled
 // - officers and managers SIA licence expiry alerts at 90, 30 and 7 days (daytime only)
-// - managers an alert when an officer declines a booked shift or asks to be released
+// - managers an alert when an officer declines a booked shift or can't make it (URGENT if under 24 hours
+//   to go), also posted in the officer's Messages conversation. Also run instantly by the database.
 // - officers who haven't accepted or declined a booking: chasers every 24h after assignment and the
 //   day before (8am to 9pm UK time), and a final one 6 hours before; managers are alerted 3 hours before
 // - once a night: deletes clock-in/out photos from shifts that ended over 12 months ago (GDPR)
@@ -24,14 +26,14 @@ async function once(key: string) {
   return r.length > 0;
 }
 
-async function push(profileIds: string[], title: string, body: string, url: string) {
+async function push(profileIds: string[], title: string, body: string, url: string, extra: Record<string, unknown> = {}) {
   if (!profileIds.length) return 0;
   const subs = await sql`select id, endpoint, p256dh, auth from public.push_subscriptions where profile_id = any(${profileIds}::uuid[])`;
   let sent = 0;
   await Promise.all(subs.map(async (s) => {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify({ title, body, url }), { TTL: 1800, urgency: "high" });
+        JSON.stringify({ title, body, url, ...extra }), { TTL: 1800, urgency: "high" });
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
@@ -39,6 +41,11 @@ async function push(profileIds: string[], title: string, body: string, url: stri
     }
   }));
   return sent;
+}
+
+// Puts a note in the officer's conversation with the office (shows in Messages with an unread badge).
+async function officerMessage(profileId: string, body: string) {
+  await sql`insert into public.messages (profile_id, sender_id, body) values (${profileId}, ${profileId}, ${body})`;
 }
 
 Deno.serve(async (req) => {
@@ -51,22 +58,66 @@ Deno.serve(async (req) => {
   const managers = (await sql`select id from public.profiles where active and role in ('admin','manager')`).map((r) => r.id);
   const log: string[] = [];
 
-  // 1. Reminders 2 hours before
+  // 1. "Are you still attending?" check 2 hours before, with Yes / No buttons on the notification
   const soon = await sql`
-    select sa.shift_id, sa.profile_id, sh.starts_at, si.name as site
+    select sa.shift_id, sa.profile_id, coalesce(sa.decided_at, sa.applied_at) as assigned_at, sh.starts_at, si.name as site
     from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
-    where sa.status = 'confirmed' and sa.response <> 'declined' and sh.status <> 'cancelled'
-      and sh.starts_at between now() and now() + interval '2 hours'`;
+    where sa.status = 'confirmed' and sa.response <> 'declined' and sa.release_requested_at is null
+      and sa.attendance_reply is null and sh.status <> 'cancelled'
+      and sh.starts_at between now() + interval '15 minutes' and now() + interval '2 hours'`;
   for (const r of soon) {
-    if (await once(`remind:${r.shift_id}:${r.profile_id}`)) {
-      await push([r.profile_id], "Shift reminder", `You're working at ${r.site} at ${time(r.starts_at)} today. Remember to clock in when you arrive.`, "/me");
-      log.push(`reminder ${r.profile_id}`);
+    if (await once(`check:${r.shift_id}:${r.profile_id}:${new Date(r.assigned_at).getTime()}`)) {
+      await sql`update public.shift_applications set attendance_check_sent_at = now()
+                where shift_id = ${r.shift_id} and profile_id = ${r.profile_id}`;
+      await push([r.profile_id], "Are you still attending?",
+        `Your shift at ${r.site} starts at ${time(r.starts_at)}. Will you be there on time? Tap Yes or No.`, "/me#check",
+        { shiftId: r.shift_id, actions: [{ action: "yes", title: "Yes, on time" }, { action: "no", title: "No / running late" }] });
+      log.push(`check ${r.profile_id}`);
+    }
+  }
+
+  // 1b. No answer to the check 1 hour later: nudge the officer and tell managers
+  const noAnswer = await sql`
+    select sa.shift_id, sa.profile_id, sa.attendance_check_sent_at, sh.starts_at, si.name as site, p.first_name, p.last_name, p.phone
+    from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
+    join public.profiles p on p.id = sa.profile_id
+    left join public.attendance a on a.shift_id = sa.shift_id and a.profile_id = sa.profile_id
+    where sa.status = 'confirmed' and sa.response <> 'declined' and sa.release_requested_at is null
+      and sa.attendance_reply is null and a.clock_in_at is null and sh.status <> 'cancelled'
+      and sa.attendance_check_sent_at < now() - interval '1 hour' and sh.starts_at > now()`;
+  for (const r of noAnswer) {
+    if (await once(`noanswer:${r.shift_id}:${r.profile_id}:${new Date(r.attendance_check_sent_at).getTime()}`)) {
+      const who = `${r.first_name} ${r.last_name}`.trim();
+      await push(managers, "No reply: are they attending?",
+        `${who} hasn't confirmed they're attending ${r.site} at ${time(r.starts_at)}${r.phone ? `. Call ${r.phone}` : ""}.`, `/shifts/${r.shift_id}`);
+      await push([r.profile_id], "Please confirm you're attending",
+        `Your shift at ${r.site} starts at ${time(r.starts_at)}. Open the app and tap Yes or No so the office knows.`, "/me#check",
+        { shiftId: r.shift_id, actions: [{ action: "yes", title: "Yes, on time" }, { action: "no", title: "No / running late" }] });
+      log.push(`noanswer ${r.profile_id}`);
+    }
+  }
+
+  // 1c. Officer says they're running late
+  const running = await sql`
+    select sa.shift_id, sa.profile_id, sa.attendance_replied_at, sa.attendance_late_mins, sa.attendance_note,
+      sh.starts_at, si.name as site, p.first_name, p.last_name, p.phone
+    from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
+    join public.profiles p on p.id = sa.profile_id
+    where sa.attendance_reply = 'late' and sa.attendance_replied_at > now() - interval '1 day'
+      and sa.status = 'confirmed' and sh.status <> 'cancelled' and sh.ends_at > now()`;
+  for (const r of running) {
+    if (await once(`runlate:${r.shift_id}:${r.profile_id}:${new Date(r.attendance_replied_at).getTime()}`)) {
+      const who = `${r.first_name} ${r.last_name}`.trim();
+      const note = r.attendance_note ? `: ${r.attendance_note}` : "";
+      await push(managers, "Running late", `${who} will be about ${r.attendance_late_mins} min late for ${r.site} (starts ${time(r.starts_at)})${note}${r.phone ? `. ${r.phone}` : ""}`, `/shifts/${r.shift_id}`);
+      await officerMessage(r.profile_id, `⏱️ Running late: I'll be about ${r.attendance_late_mins} minutes late for my shift at ${r.site}, ${day(r.starts_at)} ${time(r.starts_at)}${note}`);
+      log.push(`runlate ${r.profile_id}`);
     }
   }
 
   // 2. Not clocked in 10 minutes after the start
   const late = await sql`
-    select sa.shift_id, sa.profile_id, sh.starts_at, si.name as site, p.first_name, p.last_name, p.phone
+    select sa.shift_id, sa.profile_id, sa.attendance_reply, sa.attendance_late_mins, sh.starts_at, si.name as site, p.first_name, p.last_name, p.phone
     from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
     join public.profiles p on p.id = sa.profile_id
     left join public.attendance a on a.shift_id = sa.shift_id and a.profile_id = sa.profile_id
@@ -76,7 +127,7 @@ Deno.serve(async (req) => {
   for (const r of late) {
     if (await once(`late:${r.shift_id}:${r.profile_id}`)) {
       const who = `${r.first_name} ${r.last_name}`.trim();
-      await push(managers, "Not clocked in", `${who} hasn't clocked in at ${r.site} (started ${time(r.starts_at)})${r.phone ? `. Call ${r.phone}` : ""}.`, "/dashboard#attendance");
+      await push(managers, "Not clocked in", `${who} hasn't clocked in at ${r.site} (started ${time(r.starts_at)})${r.attendance_reply === "late" ? `, said they'd be ${r.attendance_late_mins} min late` : ""}${r.phone ? `. Call ${r.phone}` : ""}.`, "/dashboard#attendance");
       await push([r.profile_id], "You haven't clocked in", `Your shift at ${r.site} started at ${time(r.starts_at)}. Clock in now, or call the office.`, "/me");
       log.push(`late ${r.profile_id}`);
     }
@@ -116,11 +167,11 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 5. Officer declined a booked shift, or asked to be released
+  // 5. Officer declined a booked shift, or can't make it (sickness etc). Within 24 hours of the start = urgent.
   const RELEASE: Record<string, string> = { sickness: "sickness", holiday: "holiday", no_longer_available: "no longer available" };
   const replies = await sql`
     select sa.shift_id, sa.profile_id, sa.response, sa.responded_at, sa.release_reason, sa.release_note, sa.release_requested_at,
-      sh.starts_at, si.name as site, p.first_name, p.last_name
+      sa.attendance_check_sent_at, sh.starts_at, si.name as site, p.first_name, p.last_name, p.phone
     from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
     join public.profiles p on p.id = sa.profile_id
     where sa.status = 'confirmed' and sh.status <> 'cancelled' and sh.ends_at > now()
@@ -129,12 +180,19 @@ Deno.serve(async (req) => {
   for (const r of replies) {
     const who = `${r.first_name} ${r.last_name}`.trim();
     const where = `${r.site}, ${day(r.starts_at)} ${time(r.starts_at)}`;
+    const hoursToGo = (new Date(r.starts_at).getTime() - Date.now()) / 36e5;
+    const urgent = hoursToGo < 24;
+    const call = r.phone ? ` Call ${r.phone}.` : "";
+    const soonText = hoursToGo <= 0 ? "The shift has started." : hoursToGo < 1 ? `Starts in ${Math.max(1, Math.round(hoursToGo * 60))} min.` : urgent ? `Starts in ${Math.round(hoursToGo)} hours.` : "";
     if (r.response === "declined" && await once(`declined:${r.shift_id}:${r.profile_id}:${new Date(r.responded_at).getTime()}`)) {
-      await push(managers, "Shift declined", `${who} declined ${where}. The shift needs covering.`, `/shifts/${r.shift_id}`);
+      await push(managers, urgent ? "URGENT: last-minute decline" : "Shift declined", `${who} declined ${where}. ${soonText} The shift needs covering.${urgent ? call : ""}`.replace(/\s+/g, " "), `/shifts/${r.shift_id}`);
       log.push(`declined ${r.profile_id}`);
     }
     if (r.release_requested_at && r.response !== "declined" && await once(`release:${r.shift_id}:${r.profile_id}:${new Date(r.release_requested_at).getTime()}`)) {
-      await push(managers, "Release requested", `${who} asked to be released from ${where} (${RELEASE[r.release_reason] ?? r.release_reason})${r.release_note ? `: ${r.release_note}` : ""}.`, `/shifts/${r.shift_id}`);
+      const reason = RELEASE[r.release_reason] ?? r.release_reason;
+      const title = urgent ? (r.release_reason === "sickness" ? "URGENT: off sick" : "URGENT: can't make shift") : "Release requested";
+      await push(managers, title, `${who} can't make ${where} (${reason})${r.release_note ? `: ${r.release_note}` : ""}. ${soonText}${urgent ? call : ""}`.replace(/\s+/g, " ").trim(), `/shifts/${r.shift_id}`);
+      await officerMessage(r.profile_id, `${r.release_reason === "sickness" ? "🤒" : "⚠️"} I can't make my shift at ${where} (${reason})${r.release_note ? `: ${r.release_note}` : ""}`);
       log.push(`release ${r.profile_id}`);
     }
   }

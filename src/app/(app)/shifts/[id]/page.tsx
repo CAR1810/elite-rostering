@@ -46,7 +46,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
   const [{ data: candidates }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }] = await Promise.all([
     supabase.rpc("offer_candidates", { p_shift: id }),
     supabase.from("shift_offers").select("profile_id, sent_at").eq("shift_id", id),
-    supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
+    supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, attendance_check_sent_at, attendance_reply, attendance_late_mins, attendance_note, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
     supabase.from("profiles").select("id, first_name, last_name").eq("active", true).order("last_name"),
     supabase.from("attendance").select("*").eq("shift_id", id),
   ]);
