@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
+import { RemindButton, chasedText } from "@/components/RemindButton";
 import { replyOf } from "@/lib/replies";
 import PushSetup from "@/components/PushSetup";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
@@ -63,7 +64,7 @@ export default async function Dashboard() {
       .select("profile_id, shift_id, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone), shifts!inner(id, starts_at, ends_at, status, sites(name))")
       .eq("status", "confirmed").neq("response", "declined").neq("shifts.status", "cancelled").gte("shifts.ends_at", liveFrom).lte("shifts.starts_at", liveTo),
     supabase.from("shift_applications")
-      .select("shift_id, profile_id, status, response, responded_at, release_reason, release_note, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name), shifts!inner(starts_at, ends_at, status, sites(name))")
+      .select("shift_id, profile_id, status, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, profiles!shift_applications_profile_id_fkey(first_name, last_name), shifts!inner(starts_at, ends_at, status, sites(name))")
       .eq("status", "confirmed").neq("shifts.status", "cancelled").gte("shifts.ends_at", new Date().toISOString())
       .or("response.eq.declined,response.eq.pending,release_requested_at.not.is.null"),
   ]);
@@ -220,6 +221,12 @@ export default async function Dashboard() {
                   <Link href={`/shifts/${a.shift_id}`} className="underline">{name(a.profiles)} · {a.shifts.sites?.name}, {fmtDay(a.shifts.starts_at)} {fmtTime(a.shifts.starts_at)}</Link>
                   <span className={`${rep.cls} text-right`}>{rep.text}</span>
                 </div>
+                {a.response === "pending" && !a.release_requested_at && Date.parse(a.shifts.starts_at) > nowMs && (
+                  <div className="flex items-center justify-between gap-2 text-slate-600">
+                    <span>{chasedText(a.chase_count, a.last_chased_at) ?? "Not reminded yet"}</span>
+                    <RemindButton shiftId={a.shift_id} profileId={a.profile_id} small />
+                  </div>
+                )}
                 {a.release_note && <div className="text-slate-600">&quot;{a.release_note}&quot;</div>}
               </li>
             );
