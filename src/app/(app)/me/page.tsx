@@ -7,7 +7,7 @@ import { loadTimesheet } from "@/lib/timesheets";
 import PushSetup from "@/components/PushSetup";
 import ClockButton from "@/components/ClockButton";
 import ShiftCard, { Row, SHIFT_SELECT, mapsUrl } from "./ShiftCard";
-import { clearUnavailable, requestRelease, respondToShift, setUnavailable } from "./actions";
+import { clearUnavailable, confirmAttendance, requestRelease, respondToShift, setUnavailable } from "./actions";
 
 const RELEASE_LABEL: Record<string, string> = { sickness: "Sickness", holiday: "Holiday", no_longer_available: "No longer available" };
 
@@ -31,6 +31,44 @@ function ReleaseForm({ shiftId }: { shiftId: string }) {
   );
 }
 
+/** The 2-hour "Are you still attending, on time?" question on the next-shift card. */
+function AttendanceCheck({ shiftId, startsAt }: { shiftId: string; startsAt: string }) {
+  return (
+    <div id="check" className="rounded-xl bg-blue-500/20 border border-blue-300/40 p-3 space-y-3 scroll-mt-4">
+      <p className="font-semibold">Are you still attending, and will you be on time for {fmtTime(startsAt)}?</p>
+      <form action={confirmAttendance.bind(null, shiftId)}>
+        <input type="hidden" name="reply" value="yes" />
+        <button className="btn w-full !bg-green-600 hover:!bg-green-700">Yes, I&apos;ll be there on time</button>
+      </form>
+      <details className="text-sm">
+        <summary className="cursor-pointer underline">Yes, but I&apos;m running late</summary>
+        <form action={confirmAttendance.bind(null, shiftId)} className="space-y-2 mt-2 text-slate-900">
+          <input type="hidden" name="reply" value="late" />
+          <select name="late_mins" required className="input" defaultValue="">
+            <option value="" disabled>About how late?</option>
+            {[10, 15, 20, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? "s" : ""}`}</option>)}
+          </select>
+          <input name="note" placeholder="Why? (optional, e.g. train delayed)" className="input" />
+          <button className="btn-secondary w-full">Tell the office</button>
+        </form>
+      </details>
+      <details className="text-sm" open={false}>
+        <summary className="cursor-pointer underline">No, I can&apos;t attend</summary>
+        <form action={requestRelease.bind(null, shiftId)} className="space-y-2 mt-2 text-slate-900">
+          <select name="reason" required className="input" defaultValue="">
+            <option value="" disabled>Choose a reason</option>
+            <option value="sickness">Sickness</option>
+            <option value="no_longer_available">Emergency / no longer available</option>
+            <option value="holiday">Holiday</option>
+          </select>
+          <input name="note" placeholder="Anything the office should know (optional)" className="input" />
+          <button className="btn-secondary w-full">Tell the office I can&apos;t attend</button>
+        </form>
+      </details>
+    </div>
+  );
+}
+
 export default async function MyPage() {
   const me = await getMe();
   const supabase = await createClient();
@@ -39,7 +77,7 @@ export default async function MyPage() {
 
   const [{ data: offers }, { data: apps }, { data: sia }, { data: unavailable }, { data: attendance }] = await Promise.all([
     supabase.from("shift_offers").select(`shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", now),
-    supabase.from("shift_applications").select(`status, response, release_reason, release_requested_at, shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", recent),
+    supabase.from("shift_applications").select(`status, response, release_reason, release_requested_at, attendance_check_sent_at, attendance_reply, attendance_late_mins, shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", recent),
     supabase.from("sia_licences").select("licence_number, licence_type, expires_on").eq("profile_id", me.id).order("expires_on", { ascending: false }),
     supabase.from("availability").select("day, note").eq("profile_id", me.id).eq("available", false).gte("day", londonDate(new Date())).order("day"),
     supabase.from("attendance").select("shift_id, clock_in_at, clock_out_at").eq("profile_id", me.id),
@@ -89,6 +127,8 @@ export default async function MyPage() {
   const later = accepted.slice(1);
   const nextAtt = next ? att.get(next.id) : undefined;
   const onShift = !!nextAtt?.clock_in_at;
+  const askCheck = !!next && !onShift && !next.app.release_requested_at && !next.app.attendance_reply
+    && (!!next.app.attendance_check_sent_at || nowMs >= Date.parse(next.starts_at) - 2 * 3600000);
   const applied = available.filter((s: Row) => statusOf.get(s.id) === "applied").length;
   const greeting = (() => { const h = Number(new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit" })); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; })();
 
@@ -144,6 +184,9 @@ export default async function MyPage() {
               {next.sites?.instructions && <p><b className="text-white">Site instructions:</b> {next.sites.instructions}</p>}
             </div>
           )}
+          {askCheck && <AttendanceCheck shiftId={next.id} startsAt={next.starts_at} />}
+          {!onShift && next.app.attendance_reply === "yes" && <p className="text-sm text-green-300">✓ You&apos;ve told the office you&apos;ll be there on time.</p>}
+          {!onShift && next.app.attendance_reply === "late" && <p className="text-sm text-amber-300">You&apos;ve told the office you&apos;ll be about {next.app.attendance_late_mins} minutes late.</p>}
           <div className="[&_.btn]:py-4 [&_.btn]:text-lg [&_.btn]:rounded-xl [&_.btn-secondary]:text-slate-900">
             {next.app.release_requested_at ? (
               <div className="rounded-xl bg-amber-400/20 text-amber-200 px-3 py-2 text-sm font-medium">You&apos;ve asked to be released ({RELEASE_LABEL[next.app.release_reason]}). Waiting for the office to reply.</div>
@@ -160,7 +203,7 @@ export default async function MyPage() {
               </div>
             )}
           </div>
-          {!next.app.release_requested_at && !nextAtt?.clock_in_at && <ReleaseForm shiftId={next.id} />}
+          {!next.app.release_requested_at && !nextAtt?.clock_in_at && !askCheck && <ReleaseForm shiftId={next.id} />}
         </section>
       ) : (
         <section className="card text-center py-8 space-y-1">

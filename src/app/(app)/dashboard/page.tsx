@@ -47,7 +47,7 @@ export default async function Dashboard() {
   const liveFrom = new Date(Date.now() - 16 * 3600000).toISOString();
   const liveTo = new Date(Date.now() + 2 * 3600000).toISOString();
   const [{ data: todays }, { data: upcoming }, { data: pending }, { data: staff }, { data: certs }, { data: submitted }, { data: unchecked }, { data: live }, { data: replies }] = await Promise.all([
-    supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, status, sites(name), positions(name), shift_applications(status, response, release_reason, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone))")
+    supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, status, sites(name), positions(name), shift_applications(status, response, release_reason, release_requested_at, attendance_check_sent_at, attendance_reply, attendance_late_mins, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone))")
       .gte("starts_at", dayStart).lt("starts_at", dayEnd).neq("status", "cancelled").order("starts_at"),
     supabase.from("shifts").select("id, starts_at, ends_at, officers_needed, sites(name), positions(name), shift_applications(status, response)")
       .eq("status", "open").gte("starts_at", new Date().toISOString()).lt("starts_at", weekEnd).order("starts_at"),
@@ -61,7 +61,7 @@ export default async function Dashboard() {
       .not("submitted_on", "is", null).in("status", ["not_started", "in_progress"]).order("submitted_on"),
     supabase.from("sia_licences").select("profile_id, profiles!sia_licences_profile_id_fkey!inner(id, first_name, last_name)").is("verified_on", null),
     supabase.from("shift_applications")
-      .select("profile_id, shift_id, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone), shifts!inner(id, starts_at, ends_at, status, sites(name))")
+      .select("profile_id, shift_id, attendance_check_sent_at, attendance_reply, attendance_late_mins, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone), shifts!inner(id, starts_at, ends_at, status, sites(name))")
       .eq("status", "confirmed").neq("response", "declined").neq("shifts.status", "cancelled").gte("shifts.ends_at", liveFrom).lte("shifts.starts_at", liveTo),
     supabase.from("shift_applications")
       .select("shift_id, profile_id, status, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, profiles!shift_applications_profile_id_fkey(first_name, last_name), shifts!inner(starts_at, ends_at, status, sites(name))")
@@ -156,8 +156,24 @@ export default async function Dashboard() {
             ))}
           </ul>
         )}
+        {startingSoon.length > 0 && (
+          <ul className="text-sm divide-y">
+            {startingSoon.sort((a: Row, b: Row) => a.shifts.starts_at.localeCompare(b.shifts.starts_at)).map((l: Row) => {
+              const c = l.attendance_reply === "yes" ? { t: "✓ Confirmed on time", cls: "text-green-700" }
+                : l.attendance_reply === "late" ? { t: `Running late, about ${l.attendance_late_mins} min`, cls: "text-amber-700 font-medium" }
+                : l.attendance_check_sent_at ? { t: "No reply to attendance check yet", cls: "text-amber-700" }
+                : { t: "Attendance check not sent yet", cls: "text-slate-500" };
+              return (
+                <li key={l.shift_id + l.profile_id} className="py-1 flex flex-wrap justify-between gap-2">
+                  <span><Link href={`/shifts/${l.shift_id}`} className="underline">{name(l.profiles)}</Link> · {l.shifts.sites?.name} · starts {fmtTime(l.shifts.starts_at)}</span>
+                  <span className={c.cls}>{c.t}{l.attendance_reply !== "yes" && l.profiles.phone ? <> · <a className="underline" href={`tel:${l.profiles.phone}`}>{l.profiles.phone}</a></> : ""}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         {notOut.length > 0 && <p className="text-sm text-amber-700">Haven&apos;t clocked out: {notOut.map((l: Row) => `${name(l.profiles)} (${l.shifts.sites?.name}, ended ${fmtTime(l.shifts.ends_at)})`).join(", ")}</p>}
-        <p className="text-xs text-slate-500">Managers get a push notification when someone is 10 minutes late, if notifications are on for this device.</p>
+        <p className="text-xs text-slate-500">Staff are asked 2 hours before their shift to confirm they&apos;re attending on time. Managers get a push notification if someone says no or running late, doesn&apos;t answer within an hour, or is 10 minutes late clocking in, if notifications are on for this device.</p>
       </section>
 
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">

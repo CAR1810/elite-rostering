@@ -1,7 +1,7 @@
 // Service worker: shows push notifications, opens the app when one is tapped, and keeps the
 // officer's home page and the app's code on the phone so it still opens with no signal
 // (clock-ins made offline are saved and sent later by the page itself).
-const CACHE = "elite-rota-v1";
+const CACHE = "elite-rota-v2";
 const OFFLINE_PAGES = ["/me"];
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -54,20 +54,42 @@ self.addEventListener("push", (event) => {
       body: data.body,
       icon: "/icons/icon.svg",
       badge: "/icons/icon.svg",
-      data: { url: data.url },
+      data: { url: data.url, shiftId: data.shiftId },
+      actions: Array.isArray(data.actions) ? data.actions : [],
+      requireInteraction: Array.isArray(data.actions) && data.actions.length > 0,
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/me";
-  event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+  const data = event.notification.data || {};
+  const url = data.url || "/me";
+  // "Yes, on time" on the 2-hour attendance check: answer straight from the notification.
+  if (event.action === "yes" && data.shiftId) {
+    event.waitUntil(
+      fetch("/api/attendance", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shiftId: data.shiftId, reply: "yes" }),
+      }).then((res) => {
+        if (!res.ok || res.redirected) throw new Error("failed");
+        return self.registration.showNotification("Thanks, you're confirmed", {
+          body: "The office knows you'll be there on time.", icon: "/icons/icon.svg", badge: "/icons/icon.svg", data: { url: "/me" },
+        });
+      }).catch(() => openApp("/me#check")),
+    );
+    return;
+  }
+  event.waitUntil(openApp(url));
+});
+
+function openApp(url) {
+  return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {
         if ("focus" in c) { c.navigate(url); return c.focus(); }
       }
       return self.clients.openWindow(url);
-    }),
-  );
-});
+    });
+}

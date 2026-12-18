@@ -55,3 +55,17 @@ export async function requestRelease(shiftId: string, form: FormData) {
   if (error) throw new Error(error.message);
   revalidatePath("/me", "layout");
 }
+
+export async function confirmAttendance(shiftId: string, form: FormData) {
+  await getMe();
+  const supabase = await createClient();
+  const reply = (form.get("reply") ?? "").toString();
+  const { error } = await supabase.rpc("confirm_attendance", {
+    p_shift: shiftId,
+    p_reply: reply,
+    p_late_mins: reply === "late" ? Number(form.get("late_mins") ?? 0) : null,
+    p_note: (form.get("note") ?? "").toString(),
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/me", "layout");
+}
