@@ -91,13 +91,30 @@ async function shiftSummary(shiftId: string) {
   return `${d.positions?.name} at ${d.sites?.name}, ${fmtDay(d.starts_at)} ${fmtTime(d.starts_at)}–${fmtTime(d.ends_at)}${d.hourly_rate ? `, £${Number(d.hourly_rate).toFixed(2)}/hr` : ""}`;
 }
 
-/** Offer a shift to the chosen officers and push it to their phones. */
+/** Offer a shift to the chosen officers and push it to their phones. Staff who don't meet the rules
+ *  can only be offered with a manager's override and reason, which is kept on the offer. */
 export async function sendOffers(shiftId: string, form: FormData) {
-  await requireManager();
+  const me = await requireManager();
   const supabase = await createClient();
   const ids = form.getAll("profile_ids").map(String);
   if (ids.length === 0) throw new Error("Choose at least one officer");
-  const { error } = await supabase.from("shift_offers").upsert(ids.map((profile_id) => ({ shift_id: shiftId, profile_id })), { onConflict: "shift_id,profile_id", ignoreDuplicates: true });
+  const { data: cands, error: cErr } = await supabase.rpc("offer_candidates", { p_shift: shiftId });
+  if (cErr) throw new Error(cErr.message);
+  const byId = new Map(((cands ?? []) as { profile_id: string; first_name: string; last_name: string; distance_miles: number | null; issues: string[] }[]).map((c) => [c.profile_id, c]));
+  const reason = str(form, "override_reason");
+  const needOverride = ids.filter((id) => (byId.get(id)?.issues ?? []).length);
+  if (needOverride.length && (form.get("override") !== "on" || !reason)) {
+    const names = needOverride.map((id) => `${byId.get(id)?.first_name} ${byId.get(id)?.last_name}`).join(", ");
+    redirect(`/shifts/${shiftId}?offer_error=${encodeURIComponent(`${names} don't meet the rules. Tick override and give a reason to offer to them.`)}`);
+  }
+  const rows = ids.map((profile_id) => {
+    const c = byId.get(profile_id);
+    return {
+      shift_id: shiftId, profile_id, offered_by: me.id, distance_miles: c?.distance_miles ?? null,
+      override_reason: c?.issues.length ? `${reason} [Overrode: ${c.issues.join("; ")}]` : null,
+    };
+  });
+  const { error } = await supabase.from("shift_offers").upsert(rows, { onConflict: "shift_id,profile_id", ignoreDuplicates: true });
   if (error) throw new Error(error.message);
   const result = await sendPush(ids, "New shift available", await shiftSummary(shiftId), "/me");
   revalidatePath(`/shifts/${shiftId}`);
@@ -107,8 +124,13 @@ export async function sendOffers(shiftId: string, form: FormData) {
 export async function decide(shiftId: string, profileId: string, status: "confirmed" | "declined") {
   const me = await requireManager();
   const supabase = await createClient();
+  // Confirming someone who was offered the shift with an override: keep the manager's reason on the booking
+  const { data: offer } = status === "confirmed"
+    ? await supabase.from("shift_offers").select("override_reason").eq("shift_id", shiftId).eq("profile_id", profileId).maybeSingle()
+    : { data: null };
   const { error } = await supabase.from("shift_applications")
-    .update({ status, decided_at: new Date().toISOString(), decided_by: me.id, ...(status === "confirmed" ? { response: "accepted" } : {}) })
+    .update({ status, decided_at: new Date().toISOString(), decided_by: me.id, ...(status === "confirmed" ? { response: "accepted" } : {}),
+      ...(offer?.override_reason ? { override_reason: offer.override_reason } : {}) })
     .eq("shift_id", shiftId).eq("profile_id", profileId);
   if (error) throw new Error(error.message);
   const summary = await shiftSummary(shiftId);
