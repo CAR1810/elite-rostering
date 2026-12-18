@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { ShiftStaff, StaffLegend, needsAction } from "@/components/ShiftStaff";
 import { addDays, fmtTime, londonDate, londonToUtc, weekStart } from "@/lib/time";
 
 const DOT: Record<string, string> = { open: "bg-amber-400", filled: "bg-green-500", cancelled: "bg-slate-300" };
+const CARD: Record<string, string> = { open: "border-amber-300 bg-amber-50", filled: "border-green-300 bg-green-50", cancelled: "border-slate-200 bg-slate-100 line-through opacity-60" };
 
 function monthStart(m?: string) {
   const today = londonDate(new Date());
@@ -27,7 +29,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const supabase = await createClient();
   let q = supabase.from("shifts")
-    .select("id, starts_at, ends_at, officers_needed, status, site_id, sites(name), shift_applications(status, response)")
+    .select("id, starts_at, ends_at, officers_needed, status, site_id, event_name, sites(name), positions(name), shift_applications(status, response, release_reason, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
     .gte("starts_at", londonToUtc(gridStart, "00:00").toISOString())
     .lt("starts_at", londonToUtc(addDays(gridStart, weeks * 7), "00:00").toISOString())
     .order("starts_at");
@@ -64,7 +66,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-green-500" /> Filled</span>
         <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-slate-300" /> Cancelled</span>
       </div>
-      <div className="grid grid-cols-7 border-l border-t border-slate-200 bg-white rounded-lg overflow-hidden text-xs">
+      <StaffLegend />
+      <div className="overflow-x-auto">
+      <div className="grid grid-cols-7 min-w-[56rem] border-l border-t border-slate-200 bg-white rounded-lg overflow-hidden text-xs">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
           <div key={d} className="border-r border-b border-slate-200 p-2 font-semibold bg-slate-50">{d}</div>
         ))}
@@ -76,24 +80,33 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               <Link href={`/shifts?week=${weekStart(d)}`} className={`inline-block mb-1 px-1 rounded ${d === today ? "bg-slate-900 text-white" : ""}`}>
                 {Number(d.slice(8))}
               </Link>
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                {list.slice(0, 4).map((s: any) => {
+                {list.slice(0, 6).map((s: any) => {
                   const filled = s.shift_applications.filter((a: { status: string; response: string }) => a.status === "confirmed" && a.response !== "declined").length;
                   return (
-                    <Link key={s.id} href={`/shifts/${s.id}`} className="flex items-center gap-1 truncate hover:underline">
-                      <span className={`w-2 h-2 shrink-0 rounded-full ${DOT[s.status]}`} />
-                      <span className="truncate">{fmtTime(s.starts_at)} {s.sites?.name} {filled}/{s.officers_needed}</span>
+                    <Link key={s.id} href={`/shifts/${s.id}`} className={`block rounded border p-1 leading-tight hover:shadow ${CARD[s.status]}`}>
+                      {needsAction(s.shift_applications) && <div className="mb-0.5 rounded bg-red-600 px-1 text-[10px] font-semibold text-white">Needs action</div>}
+                      {s.event_name && <div className="truncate font-medium text-indigo-700">{s.event_name}</div>}
+                      <div className="flex items-center gap-1 font-semibold">
+                        <span className={`w-2 h-2 shrink-0 rounded-full ${DOT[s.status]}`} />
+                        {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}
+                      </div>
+                      <div className="truncate">{s.sites?.name}</div>
+                      <div className="truncate text-slate-600">{s.positions?.name}</div>
+                      <div>{filled}/{s.officers_needed} filled</div>
+                      <ShiftStaff apps={s.shift_applications} compact />
                     </Link>
                   );
                 })}
-                {list.length > 4 && (
-                  <Link href={`/shifts?week=${weekStart(d)}`} className="text-slate-500 underline">+{list.length - 4} more</Link>
+                {list.length > 6 && (
+                  <Link href={`/shifts?week=${weekStart(d)}`} className="text-slate-500 underline">+{list.length - 6} more</Link>
                 )}
               </div>
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );
