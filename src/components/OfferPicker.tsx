@@ -24,7 +24,7 @@ export default function OfferPicker({ candidates, offered, siteHasLocation, erro
   const [ticked, setTicked] = useState<Set<string>>(
     () => new Set(candidates.filter((c) => !c.issues.length && !offeredSet.has(c.profile_id) && (c.distance_miles == null || c.distance_miles <= 25 || !siteHasLocation)).map((c) => c.profile_id)),
   );
-  const [showUnknown, setShowUnknown] = useState(false);
+  const [showUnknown, setShowUnknown] = useState(true);
 
   const inRange = (c: Candidate) => radius == null || (c.distance_miles != null && c.distance_miles <= radius);
   const visible = candidates.filter((c) => inRange(c) || (showUnknown && c.distance_miles == null));
@@ -77,7 +77,7 @@ export default function OfferPicker({ candidates, offered, siteHasLocation, erro
       {unknown > 0 && (
         <label className="flex items-center gap-2 text-xs">
           <input type="checkbox" checked={showUnknown} onChange={(e) => setShowUnknown(e.target.checked)} />
-          Also show {unknown} staff with no home postcode (distance unknown)
+          Show {unknown} staff with no home postcode (distance unknown)
         </label>
       )}
 
@@ -89,14 +89,15 @@ export default function OfferPicker({ candidates, offered, siteHasLocation, erro
             <button type="button" className="text-xs underline font-normal" onClick={() => setAll(compliant, false)}>untick all</button>
           </>}
         </div>
-        {compliant.length === 0 ? <p className="text-slate-500">No one in range meets the rules.</p> : <div className="grid sm:grid-cols-2 gap-x-4">{compliant.map(row)}</div>}
+        {compliant.length === 0 ? <p className="text-slate-500">No one in range meets all the rules.{nonCompliant.length > 0 ? " See the list below." : ""}</p> : <div className="grid sm:grid-cols-2 gap-x-4">{compliant.map(row)}</div>}
       </div>
 
       {nonCompliant.length > 0 && (
-        <details open={overriding} className="border-t pt-2">
-          <summary className="cursor-pointer font-medium">Don&apos;t meet the rules ({nonCompliant.length}), tick to offer with an override</summary>
+        <div className="border-t pt-2">
+          <div className="font-medium">Don&apos;t meet the rules yet ({nonCompliant.length})</div>
+          <p className="text-xs text-slate-500">For example not vetted yet, no SIA licence on file or not set up for this role. Tick anyone you still want to offer it to. You&apos;ll be asked for an override reason.</p>
           <div className="grid sm:grid-cols-2 gap-x-4 mt-1">{nonCompliant.map(row)}</div>
-        </details>
+        </div>
       )}
 
       {overriding && (
