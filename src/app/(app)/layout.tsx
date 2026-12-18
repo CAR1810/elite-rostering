@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {isManager && <Link href="/messages">Messages{badge(officeUnread)}</Link>}
             <Link href="/me">My shifts</Link>
             <Link href="/me/profile">My profile</Link>
+            <Link href="/me/password">Password</Link>
             {!isManager && <Link href="/me/messages">Messages{badge(myUnread)}</Link>}
           </nav>
           <form action="/auth/signout" method="post" className="ml-auto">

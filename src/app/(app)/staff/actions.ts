@@ -211,21 +211,3 @@ export async function verifySia(staffId: string, licenceId: string) {
     .eq("id", licenceId)).error);
   revalidatePath(`/staff/${staffId}`);
 }
-
-/** Email a staff member a sign-in link (works from any device, unlike a self-requested link). */
-export async function sendSignInLink(id: string) {
-  const me = await requireManager();
-  const supabase = await createClient();
-  const { data: p } = await supabase.from("profiles").select("email").eq("id", id).single();
-  if (!p?.email) redirect(`/staff/${id}?invite=no-email`);
-  const { headers } = await import("next/headers");
-  const h = await headers();
-  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
-  const { createClient: createPlainClient } = await import("@supabase/supabase-js");
-  const mailer = createPlainClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
-    auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false },
-  });
-  const { error } = await mailer.auth.signInWithOtp({ email: p!.email!, options: { emailRedirectTo: `${origin}/auth/callback` } });
-  await supabase.from("sign_in_invites").insert({ profile_id: id, sent_by: me.id, error: error?.message ?? null });
-  redirect(`/staff/${id}?invite=${error ? encodeURIComponent(error.message) : "sent"}`);
-}
