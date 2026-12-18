@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc, weekStart } from "@/lib/time";
 import { announce, copyLastWeek, createShifts } from "./actions";
 import ShiftSlots from "@/components/ShiftSlots";
+import ClientSitePicker from "@/components/ClientSitePicker";
 import UniformPicker from "@/components/UniformPicker";
 import { ShiftStaff, StaffLegend, needsAction } from "@/components/ShiftStaff";
 
@@ -25,7 +26,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
     supabase.from("shifts")
       .select("id, starts_at, ends_at, officers_needed, status, event_name, sites(name, clients(name)), positions(name), shift_applications(profile_id, status, response, release_reason, release_requested_at, last_chased_at, chase_count, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
       .gte("starts_at", from).lt("starts_at", to).order("starts_at"),
-    supabase.from("sites").select("id, name, clients(name)").eq("active", true).order("name"),
+    supabase.from("sites").select("id, name, client_id, clients(name)").eq("active", true).order("name"),
     supabase.from("positions").select("id, name").order("name"),
   ]);
 
@@ -80,13 +81,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         <h2 className="font-semibold">Post a shift</h2>
         <input type="hidden" name="week" value={week} />
         <div className="grid sm:grid-cols-4 gap-3">
-          <div className="sm:col-span-2">
-            <label className="label">Site</label>
-            <select name="site_id" required className="input">
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-              {(sites ?? []).map((s: any) => <option key={s.id} value={s.id}>{s.name} ({s.clients?.name})</option>)}
-            </select>
-          </div>
+          <ClientSitePicker sites={sites ?? []} />
           <div className="sm:col-span-2"><label className="label">Event name (optional, e.g. Summer Festival)</label><input name="event_name" className="input" /></div>
           <div><label className="label">Date</label><input name="date" type="date" required defaultValue={week} className="input" /></div>
           <div><label className="label">Repeat for how many days</label><input name="repeat_days" type="number" min={1} max={31} defaultValue={1} className="input" /></div>
