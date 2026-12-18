@@ -93,7 +93,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
                   <td className="p-2"><Link className="underline" href={`/staff/${r.profileId}`}>{r.firstName} {r.lastName}</Link></td>
                   <td className="p-2"><Link className="underline" href={`/shifts/${r.shiftId}`}>{r.site}</Link><div className="text-slate-500">{r.client} · {r.position}</div></td>
                   <td className="p-2 whitespace-nowrap">{fmtTime(r.rosteredStart)}–{fmtTime(r.rosteredEnd)}</td>
-                  <td className="p-2 whitespace-nowrap">{r.clockIn ? fmtTime(r.clockIn) : <span className="text-red-600">{ended ? "None" : "–"}</span>}{r.originalIn && r.clockIn !== r.originalIn && <div className="text-xs text-slate-500 line-through">{fmtTime(r.originalIn)}</div>}</td>
+                  <td className="p-2 whitespace-nowrap">{r.clockIn ? fmtTime(r.clockIn) : <span className="text-red-600">{ended ? "None" : "–"}</span>}{r.originalIn && r.clockIn !== r.originalIn && <div className="text-xs text-slate-500 line-through">{fmtTime(r.originalIn)}</div>}{r.sentLate && <div className="text-[11px] text-amber-700" title="No signal at the time: clock time taken from the phone and sent later">sent later</div>}</td>
                   <td className="p-2 whitespace-nowrap">{r.clockOut ? fmtTime(r.clockOut) : <span className="text-red-600">{ended ? "None" : "–"}</span>}{r.originalOut && r.clockOut !== r.originalOut && <div className="text-xs text-slate-500 line-through">{fmtTime(r.originalOut)}</div>}</td>
                   <td className="p-2">{r.breakMinutes ? `${r.breakMinutes} min` : "–"}</td>
                   <td className="p-2 font-medium">{r.hours?.toFixed(2) ?? "–"}</td>

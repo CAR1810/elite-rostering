@@ -1,32 +1,33 @@
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
+import Link from "next/link";
 import { addDays, fmtDay, fmtTime, hoursBetween, londonDate } from "@/lib/time";
 import { loadTimesheet } from "@/lib/timesheets";
 import PushSetup from "@/components/PushSetup";
 import ClockButton from "@/components/ClockButton";
-import { applyForShift, clearUnavailable, requestRelease, respondToShift, setUnavailable, withdraw } from "./actions";
+import ShiftCard, { Row, SHIFT_SELECT, mapsUrl } from "./ShiftCard";
+import { clearUnavailable, requestRelease, respondToShift, setUnavailable } from "./actions";
 
 const RELEASE_LABEL: Record<string, string> = { sickness: "Sickness", holiday: "Holiday", no_longer_available: "No longer available" };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Row = any;
+const ukTime = (d: string) => new Date(d).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" });
 
-function ShiftCard({ s, children }: { s: Row; children?: React.ReactNode }) {
-  const q = encodeURIComponent(`${s.sites?.address ?? ""} ${s.sites?.postcode ?? ""}`);
+function ReleaseForm({ shiftId }: { shiftId: string }) {
   return (
-    <div className="border rounded-lg p-3 text-sm space-y-1">
-      <div className="font-semibold">{fmtDay(s.starts_at)} · {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} ({hoursBetween(s.starts_at, s.ends_at).toFixed(1)} hrs)</div>
-      <div>{s.positions?.name} at {s.sites?.name}</div>
-      <div className="text-slate-600">
-        {s.sites?.address}, {s.sites?.postcode} · <a className="underline" target="_blank" href={`https://www.google.com/maps/dir/?api=1&destination=${q}`}>Directions</a>
-      </div>
-      {s.hourly_rate && <div>£{Number(s.hourly_rate).toFixed(2)} per hour</div>}
-      {s.uniform && <div><b>Uniform:</b> {s.uniform}</div>}
-      {s.notes && <div className="text-slate-600">{s.notes}</div>}
-      {s.sites?.instructions && <div className="text-slate-600">Site instructions: {s.sites.instructions}</div>}
-      {children}
-    </div>
+    <details className="text-sm">
+      <summary className="cursor-pointer underline opacity-80">Can&apos;t make this shift?</summary>
+      <form action={requestRelease.bind(null, shiftId)} className="space-y-2 mt-2 text-slate-900">
+        <select name="reason" required className="input" defaultValue="">
+          <option value="" disabled>Choose a reason</option>
+          <option value="sickness">Sickness</option>
+          <option value="holiday">Holiday</option>
+          <option value="no_longer_available">No longer available</option>
+        </select>
+        <input name="note" placeholder="Anything the office should know (optional)" className="input" />
+        <button className="btn-secondary w-full">Ask to be released</button>
+      </form>
+    </details>
   );
 }
 
@@ -37,8 +38,8 @@ export default async function MyPage() {
   const recent = new Date(Date.now() - 4 * 3600000).toISOString();
 
   const [{ data: offers }, { data: apps }, { data: sia }, { data: unavailable }, { data: attendance }] = await Promise.all([
-    supabase.from("shift_offers").select("shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", now),
-    supabase.from("shift_applications").select("status, response, release_reason, release_requested_at, shifts!inner(*, sites(name, address, postcode, instructions), positions(name))").eq("profile_id", me.id).gte("shifts.ends_at", recent),
+    supabase.from("shift_offers").select(`shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", now),
+    supabase.from("shift_applications").select(`status, response, release_reason, release_requested_at, shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", recent),
     supabase.from("sia_licences").select("licence_number, licence_type, expires_on").eq("profile_id", me.id).order("expires_on", { ascending: false }),
     supabase.from("availability").select("day, note").eq("profile_id", me.id).eq("available", false).gte("day", londonDate(new Date())).order("day"),
     supabase.from("attendance").select("shift_id, clock_in_at, clock_out_at").eq("profile_id", me.id),
@@ -78,76 +79,118 @@ export default async function MyPage() {
   const latest = sia?.[0];
   const days = latest ? Math.round((Date.parse(latest.expires_on) - Date.now()) / 864e5) : null;
 
-  return (
-    <div className="space-y-5 max-w-lg">
-      <h1 className="text-2xl font-semibold">Hello, {me.first_name}</h1>
-      <PushSetup profileId={me.id} vapidKey={VAPID_PUBLIC_KEY} />
-      <a href="/me/profile" className="card block text-sm hover:bg-slate-50">
-        <b>My profile</b>: add your photo, SIA badge, addresses, work history, documents and bank details. →
-      </a>
+  const toReply = mine.filter((s: Row) => s.app.response === "pending");
+  const accepted = mine.filter((s: Row) => {
+    const a = att.get(s.id);
+    if (s.app.response === "pending" || a?.clock_out_at) return false;
+    return !!a?.clock_in_at || nowMs <= Date.parse(s.ends_at); // hide shifts that ended without a clock-in
+  });
+  const next = accepted[0];
+  const later = accepted.slice(1);
+  const nextAtt = next ? att.get(next.id) : undefined;
+  const onShift = !!nextAtt?.clock_in_at;
+  const applied = available.filter((s: Row) => statusOf.get(s.id) === "applied").length;
+  const greeting = (() => { const h = Number(new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit" })); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; })();
 
-      <section className="card space-y-3">
-        <h2 className="font-semibold">Available shifts</h2>
-        {available.length === 0 && <p className="text-sm text-slate-500">No shifts available right now. We&apos;ll notify you when one comes up.</p>}
-        {available.map((s: Row) => (
-          <ShiftCard key={s.id} s={s}>
-            {statusOf.get(s.id) === "applied" ? (
-              <div className="flex items-center gap-3">
-                <span className="text-green-700 font-medium">Applied, waiting for confirmation</span>
-                <form action={withdraw.bind(null, s.id)}><button className="text-sm underline">Withdraw</button></form>
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="text-sm text-slate-500">{fmtDay(new Date())}</p>
+        <h1 className="text-2xl font-semibold">{greeting}, {me.first_name}</h1>
+      </div>
+      <PushSetup profileId={me.id} vapidKey={VAPID_PUBLIC_KEY} />
+
+      {toReply.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="flex items-center gap-2 font-semibold"><span className="w-2 h-2 rounded-full bg-blue-600" /> Needs your reply</h2>
+          {toReply.map((s: Row) => (
+            <ShiftCard key={s.id} s={s}>
+              <div className="rounded-lg bg-blue-50 px-3 py-2 text-blue-900 font-medium">The office has booked you on this shift. Please accept or decline.</div>
+              <div className="flex gap-2">
+                <form action={respondToShift.bind(null, s.id, true)} className="grow"><button className="btn w-full py-3">Accept</button></form>
+                <form action={respondToShift.bind(null, s.id, false)} className="grow"><button className="btn-secondary w-full py-3">Decline</button></form>
+              </div>
+            </ShiftCard>
+          ))}
+        </section>
+      )}
+
+      {next ? (
+        <section className="rounded-2xl bg-slate-900 text-white p-5 space-y-4 shadow-lg">
+          <div className="flex items-center justify-between">
+            <span className={`text-xs font-semibold uppercase tracking-wider px-2 py-1 rounded-full ${onShift ? "bg-green-500 text-white" : "bg-white/15"}`}>{onShift ? "On shift now" : "Your next shift"}</span>
+            <span className="text-sm text-slate-300">{fmtDay(next.starts_at)}</span>
+          </div>
+          <div>
+            <div className="text-4xl font-bold tracking-tight">{fmtTime(next.starts_at)}<span className="text-slate-400 font-normal"> – {fmtTime(next.ends_at)}</span></div>
+            <div className="mt-1 text-lg font-medium">{next.sites?.name}</div>
+            <div className="text-sm text-slate-300">{next.positions?.name} · {hoursBetween(next.starts_at, next.ends_at).toFixed(1)} hours{next.hourly_rate ? ` · £${Number(next.hourly_rate).toFixed(2)}/hr` : ""}</div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+            <a href={mapsUrl(next)} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-white/10 hover:bg-white/15 px-3 py-2">
+              <div className="text-[11px] uppercase tracking-wider text-slate-400">Address · tap for directions</div>
+              <div>{next.sites?.address}, {next.sites?.postcode}</div>
+            </a>
+            {next.uniform && (
+              <div className="rounded-xl bg-white/10 px-3 py-2">
+                <div className="text-[11px] uppercase tracking-wider text-slate-400">Uniform</div>
+                <div>{next.uniform}</div>
+              </div>
+            )}
+          </div>
+          {(next.notes || next.sites?.instructions) && (
+            <div className="text-sm text-slate-300 space-y-1">
+              {next.notes && <p>{next.notes}</p>}
+              {next.sites?.instructions && <p><b className="text-white">Site instructions:</b> {next.sites.instructions}</p>}
+            </div>
+          )}
+          <div className="[&_.btn]:py-4 [&_.btn]:text-lg [&_.btn]:rounded-xl [&_.btn-secondary]:text-slate-900">
+            {next.app.release_requested_at ? (
+              <div className="rounded-xl bg-amber-400/20 text-amber-200 px-3 py-2 text-sm font-medium">You&apos;ve asked to be released ({RELEASE_LABEL[next.app.release_reason]}). Waiting for the office to reply.</div>
+            ) : canClock(next) && !nextAtt?.clock_in_at && nowMs <= Date.parse(next.ends_at) ? (
+              <ClockButton shiftId={next.id} profileId={me.id} siteName={next.sites?.name ?? ""} action="in" />
+            ) : canClock(next) && onShift ? (
+              <div className="space-y-2">
+                <p className="text-sm text-green-300">✓ Clocked in at {ukTime(nextAtt!.clock_in_at!)}</p>
+                <ClockButton shiftId={next.id} profileId={me.id} siteName={next.sites?.name ?? ""} action="out" />
               </div>
             ) : (
-              <form action={applyForShift.bind(null, s.id)}><button className="btn w-full mt-1">Apply for this shift</button></form>
+              <div className="rounded-xl bg-white/10 px-3 py-3 text-center text-sm text-slate-300">
+                Clock in opens at {fmtTime(new Date(Date.parse(next.starts_at) - 30 * 60000))}{londonDate(next.starts_at) !== todayStr ? ` on ${fmtDay(next.starts_at)}` : ""}
+              </div>
             )}
-          </ShiftCard>
-        ))}
-      </section>
+          </div>
+          {!next.app.release_requested_at && !nextAtt?.clock_in_at && <ReleaseForm shiftId={next.id} />}
+        </section>
+      ) : (
+        <section className="card text-center py-8 space-y-1">
+          <div className="text-3xl">🗓️</div>
+          <p className="font-medium">No shifts booked</p>
+          <p className="text-sm text-slate-500">Have a look at the work on offer below.</p>
+        </section>
+      )}
 
-      <section className="card space-y-3">
-        <h2 className="font-semibold">My upcoming shifts</h2>
-        {mine.length === 0 && <p className="text-sm text-slate-500">No confirmed shifts yet.</p>}
-        {mine.map((s: Row) => {
-          const a = att.get(s.id);
-          const app = s.app;
-          if (app.response === "pending") {
-            return (
-              <ShiftCard key={s.id} s={s}>
-                <div className="font-medium text-blue-700">The office has booked you on this shift. Please accept or decline.</div>
-                <div className="flex gap-2 mt-1">
-                  <form action={respondToShift.bind(null, s.id, true)} className="grow"><button className="btn w-full">Accept</button></form>
-                  <form action={respondToShift.bind(null, s.id, false)} className="grow"><button className="btn-secondary w-full">Decline</button></form>
-                </div>
-              </ShiftCard>
-            );
-          }
-          return (
+      <Link href="/me/shifts" className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 hover:bg-slate-50">
+        <span className={`grid place-items-center w-12 h-12 rounded-xl text-xl font-bold ${available.length ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-500"}`}>{available.length}</span>
+        <span className="grow">
+          <span className="block font-semibold">{available.length === 1 ? "Shift available" : "Shifts available"}</span>
+          <span className="block text-sm text-slate-500">{available.length ? `Next: ${fmtDay(available[0].starts_at)} at ${available[0].sites?.name}${applied ? ` · applied for ${applied}` : ""}` : "We'll notify you when one comes up"}</span>
+        </span>
+        <span className="text-slate-400 text-xl">›</span>
+      </Link>
+
+      {later.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-semibold">Coming up</h2>
+          {later.map((s: Row) => (
             <ShiftCard key={s.id} s={s}>
-              {app.release_requested_at ? (
-                <div className="text-amber-700 font-medium">You&apos;ve asked to be released ({RELEASE_LABEL[app.release_reason]}). Waiting for the office to reply.</div>
-              ) : !a?.clock_in_at && (
-                <details className="text-sm">
-                  <summary className="cursor-pointer underline text-slate-600">Can&apos;t make this shift?</summary>
-                  <form action={requestRelease.bind(null, s.id)} className="space-y-2 mt-2">
-                    <select name="reason" required className="input" defaultValue="">
-                      <option value="" disabled>Choose a reason</option>
-                      <option value="sickness">Sickness</option>
-                      <option value="holiday">Holiday</option>
-                      <option value="no_longer_available">No longer available</option>
-                    </select>
-                    <input name="note" placeholder="Anything the office should know (optional)" className="input" />
-                    <button className="btn-secondary w-full">Ask to be released</button>
-                  </form>
-                </details>
-              )}
-              {a?.clock_in_at && <div className="text-green-700">Clocked in {new Date(a.clock_in_at).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" })}{a.clock_out_at && `, out ${new Date(a.clock_out_at).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" })}`}</div>}
-              {canClock(s) && !a?.clock_in_at && nowMs <= Date.parse(s.ends_at) && <ClockButton shiftId={s.id} profileId={me.id} siteName={s.sites?.name ?? ""} action="in" />}
-              {canClock(s) && a?.clock_in_at && !a?.clock_out_at && <ClockButton shiftId={s.id} profileId={me.id} siteName={s.sites?.name ?? ""} action="out" />}
-              {!canClock(s) && !a?.clock_in_at && <div className="text-xs text-slate-500">You can clock in from 30 minutes before the start.</div>}
+              {s.app.release_requested_at
+                ? <div className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 font-medium">You&apos;ve asked to be released ({RELEASE_LABEL[s.app.release_reason]}). Waiting for the office to reply.</div>
+                : <ReleaseForm shiftId={s.id} />}
             </ShiftCard>
-          );
-        })}
-      </section>
-
+          ))}
+        </section>
+      )}
       <section className="card space-y-3">
         <h2 className="font-semibold">My earnings</h2>
         {earnings.map((e) => (
@@ -205,6 +248,10 @@ export default async function MyPage() {
           <p className="text-sm text-slate-600">No licence on file. Please send your SIA badge to the office.</p>
         )}
       </section>
+      <Link href="/me/profile" className="card flex items-center gap-3 text-sm hover:bg-slate-50">
+        <span className="grow"><b>My profile</b><span className="block text-slate-500">Photo, SIA badge, addresses, work history, documents and bank details</span></span>
+        <span className="text-slate-400 text-xl">›</span>
+      </Link>
     </div>
   );
 }
