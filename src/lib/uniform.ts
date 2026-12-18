@@ -1,7 +1,7 @@
 export const UNIFORM_ITEMS = [
   "Black suit", "White shirt", "Black tie", "Black trousers", "Black shoes or boots",
   "Hi-vis vest", "Company jacket", "Company polo shirt", "Black jumper", "SIA badge on display",
-  "Body-worn camera", "Radio and earpiece",
+  "Body-worn camera", "Radio and earpiece", "Black combats", "Black polo", "Plain black jacket (outdoors)",
 ];
 
 /** Turn the picked items and free text from a form into one uniform description. */
