@@ -4,6 +4,8 @@
 // - managers an alert when a shift starting in the next 12 hours still isn't filled
 // - officers and managers SIA licence expiry alerts at 90, 30 and 7 days (daytime only)
 // - managers an alert when an officer declines a booked shift or asks to be released
+// - officers who haven't accepted or declined a booking: chasers every 24h after assignment and the
+//   day before (8am to 9pm UK time), and a final one 6 hours before; managers are alerted 3 hours before
 // - once a night: deletes clock-in/out photos from shifts that ended over 12 months ago (GDPR)
 // Each alert is sent once (private.alerts_sent). Protected by a shared secret header.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -137,7 +139,44 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 6. Nightly: delete clock photos older than 12 months
+  // 6. Chase officers who haven't accepted or declined a shift they were booked on
+  const quiet = hour < 8 || hour >= 21;
+  const unanswered = await sql`
+    select sa.shift_id, sa.profile_id, sa.last_chased_at, coalesce(sa.decided_at, sa.applied_at) as assigned_at,
+      sh.starts_at, sh.ends_at, si.name as site, po.name as role, p.first_name, p.last_name, p.phone
+    from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
+    join public.positions po on po.id = sh.position_id join public.profiles p on p.id = sa.profile_id
+    where sa.status = 'confirmed' and sa.response = 'pending' and sa.release_requested_at is null
+      and sh.status <> 'cancelled' and sh.starts_at > now()`;
+  const now = Date.now(), H = 36e5;
+  for (const r of unanswered) {
+    const assigned = new Date(r.assigned_at).getTime();
+    const sinceAssigned = (now - assigned) / H;
+    const untilStart = (new Date(r.starts_at).getTime() - now) / H;
+    const sinceChased = r.last_chased_at ? (now - new Date(r.last_chased_at).getTime()) / H : Infinity;
+    const key = `${r.shift_id}:${r.profile_id}:${assigned}`;
+    const what = `${r.role} at ${r.site}, ${day(r.starts_at)} ${time(r.starts_at)}–${time(r.ends_at)}`;
+
+    let chase: string | null = null;
+    if (untilStart <= 6 && sinceAssigned >= 0.5) chase = "final";
+    else if (!quiet && untilStart <= 24 && sinceAssigned >= 1 && sinceChased >= 3) chase = "daybefore";
+    else if (!quiet && sinceAssigned >= 24 && sinceChased >= 12) chase = `day${Math.floor(sinceAssigned / 24)}`;
+    if (chase && await once(`chase:${key}:${chase}`)) {
+      await push([r.profile_id], chase === "final" ? "Your shift starts soon: please confirm" : "Please confirm your shift",
+        `You haven't accepted or declined ${what}. Open the app and tap Accept or Decline.`, "/me");
+      await sql`update public.shift_applications set last_chased_at = now(), chase_count = chase_count + 1
+                where shift_id = ${r.shift_id} and profile_id = ${r.profile_id}`;
+      log.push(`chase ${chase} ${r.profile_id}`);
+    }
+
+    if (untilStart <= 3 && sinceAssigned >= 0.5 && await once(`unconfirmed:${key}`)) {
+      const who = `${r.first_name} ${r.last_name}`.trim();
+      await push(managers, "Booking not confirmed", `${who} still hasn't accepted ${what}${r.phone ? `. Call ${r.phone}` : ""}.`, `/shifts/${r.shift_id}`);
+      log.push(`unconfirmed ${r.profile_id}`);
+    }
+  }
+
+  // 7. Nightly: delete clock photos older than 12 months
   const today = fmt(new Date(), { year: "numeric", month: "2-digit", day: "2-digit" });
   if (hour === 3 && await once(`purge:${today}`)) {
     const old = await sql`

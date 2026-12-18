@@ -6,6 +6,7 @@ import { assignStaff, cancelShift, decide, decideRelease, sendOffers, setShiftRa
 import UniformPicker from "@/components/UniformPicker";
 import { messageShift } from "../../messages/actions";
 import { replyOf } from "@/lib/replies";
+import { RemindButton, chasedText } from "@/components/RemindButton";
 
 type Shift = { id: string; starts_at: string; ends_at: string };
 
@@ -42,7 +43,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
   const [{ data: eligible }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }] = await Promise.all([
     supabase.rpc("eligible_officers", { p_shift: id }),
     supabase.from("shift_offers").select("profile_id, sent_at").eq("shift_id", id),
-    supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
+    supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
     supabase.from("profiles").select("id, first_name, last_name").eq("active", true).order("last_name"),
     supabase.from("attendance").select("*").eq("shift_id", id),
   ]);
@@ -141,6 +142,9 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
                 <b>{a.profiles.first_name} {a.profiles.last_name}</b> {a.profiles.phone && <span className="text-slate-500">· {a.profiles.phone}</span>}
                 <div className="text-slate-500">{a.assigned_manually ? "Assigned by a manager" : `Applied ${fmtDay(a.applied_at)} ${fmtTime(a.applied_at)}`} · {({ applied: "Applied, needs your decision", confirmed: "Booked", declined: "Not chosen", withdrawn: "Withdrawn" } as Record<string, string>)[a.status]}</div>
                 {replyOf(a) && <div className={replyOf(a)!.cls}>{replyOf(a)!.text}{a.responded_at && a.response !== "pending" && !a.release_requested_at ? ` · ${fmtDay(a.responded_at)} ${fmtTime(a.responded_at)}` : ""}</div>}
+                {a.status === "confirmed" && a.response === "pending" && !a.release_requested_at && (
+                  <div className="text-slate-600">{chasedText(a.chase_count, a.last_chased_at) ?? "No reminder sent yet"}. Reminders also go automatically until they reply.</div>
+                )}
                 {a.status === "confirmed" && a.release_requested_at && (
                   <div className="text-amber-800">
                     Asked {fmtDay(a.release_requested_at)} {fmtTime(a.release_requested_at)}{a.release_note ? `: "${a.release_note}"` : ""}
@@ -171,6 +175,9 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
                   <form action={decide.bind(null, id, a.profile_id, "confirmed")}><button className="btn">Confirm</button></form>
                   <form action={decide.bind(null, id, a.profile_id, "declined")}><button className="btn-secondary">Decline</button></form>
                 </>
+              )}
+              {a.status === "confirmed" && a.response === "pending" && !a.release_requested_at && s.status !== "cancelled" && Date.parse(s.starts_at) > Date.now() && (
+                <RemindButton shiftId={id} profileId={a.profile_id} />
               )}
               {a.status === "confirmed" && (
                 <form action={decide.bind(null, id, a.profile_id, "declined")}><button className="btn-secondary">Remove</button></form>

@@ -159,12 +159,36 @@ export async function assignStaff(shiftId: string, form: FormData) {
     decided_at: new Date().toISOString(), decided_by: me.id, assigned_manually: true,
     override_reason: problems.length ? `${reason} [Overrode: ${problems.join("; ")}]` : reason,
     response: "pending", responded_at: null, release_reason: null, release_note: null, release_requested_at: null,
+    last_chased_at: null, chase_count: 0,
   }, { onConflict: "shift_id,profile_id" });
   if (error) throw new Error(error.message);
   await supabase.from("shift_offers").upsert({ shift_id: shiftId, profile_id: profileId }, { onConflict: "shift_id,profile_id", ignoreDuplicates: true });
   await sendPush([profileId!], "You've been booked on a shift", await shiftSummary(shiftId), "/me");
   revalidatePath(`/shifts/${shiftId}`);
   redirect(`/shifts/${shiftId}?assign=assigned`);
+}
+
+/** Remind an officer who hasn't accepted or declined a shift they were booked on.
+ *  Sends a push notification and leaves a message in their conversation with the office. */
+export async function chaseStaff(shiftId: string, profileId: string) {
+  const me = await requireManager();
+  const supabase = await createClient();
+  const { data: app } = await supabase.from("shift_applications").select("status, response, release_requested_at, chase_count")
+    .eq("shift_id", shiftId).eq("profile_id", profileId).maybeSingle();
+  if (!app || app.status !== "confirmed" || app.response !== "pending" || app.release_requested_at) {
+    revalidatePath(`/shifts/${shiftId}`);
+    return;
+  }
+  const summary = await shiftSummary(shiftId);
+  const body = `Reminder: please accept or decline your shift, ${summary}. Open the app and tap Accept or Decline on the shift.`;
+  const { error } = await supabase.from("messages").insert({ profile_id: profileId, sender_id: me.id, body });
+  if (error) throw new Error(error.message);
+  await supabase.from("shift_applications").update({ last_chased_at: new Date().toISOString(), chase_count: (app.chase_count ?? 0) + 1 })
+    .eq("shift_id", shiftId).eq("profile_id", profileId);
+  await sendPush([profileId], "Please confirm your shift", `Accept or decline: ${summary}`, "/me");
+  revalidatePath(`/shifts/${shiftId}`);
+  revalidatePath("/shifts");
+  revalidatePath("/dashboard");
 }
 
 export async function decideRelease(shiftId: string, profileId: string, approve: boolean) {

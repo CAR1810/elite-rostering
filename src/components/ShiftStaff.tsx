@@ -1,7 +1,11 @@
 import { RELEASE_LABEL } from "@/lib/replies";
+import { RemindButton, chasedText } from "@/components/RemindButton";
 
 export type BoardApp = {
+  profile_id?: string;
   status: string;
+  last_chased_at?: string | null;
+  chase_count?: number | null;
   response?: string | null;
   release_reason?: string | null;
   release_requested_at?: string | null;
@@ -30,8 +34,8 @@ export function staffTag(a: BoardApp): (Tag & { detail?: string }) | null {
 
 const ORDER = ["release", "declined", "pending", "confirmed", "released"];
 
-/** Booked staff with their reply, for rota and calendar cards. */
-export function ShiftStaff({ apps, compact = false }: { apps: BoardApp[]; compact?: boolean }) {
+/** Booked staff with their reply, for rota and calendar cards. With shiftId, unanswered bookings get a Remind button. */
+export function ShiftStaff({ apps, compact = false, shiftId }: { apps: BoardApp[]; compact?: boolean; shiftId?: string }) {
   const rows = apps
     .map((a) => ({ a, t: staffTag(a) }))
     .filter((r): r is { a: BoardApp; t: NonNullable<ReturnType<typeof staffTag>> } => !!r.t)
@@ -42,11 +46,12 @@ export function ShiftStaff({ apps, compact = false }: { apps: BoardApp[]; compac
       {rows.map(({ a, t }, i) => {
         const name = a.profiles ? `${a.profiles.first_name} ${a.profiles.last_name}` : "Officer";
         return (
-          <div key={i} className="flex items-center gap-1 min-w-0" title={`${name}: ${t.label}${t.detail ? ` (${t.detail})` : ""}`}>
+          <div key={i} className="flex items-center gap-1 min-w-0" title={`${name}: ${t.label}${t.detail ? ` (${t.detail})` : ""}${t.key === "pending" && chasedText(a.chase_count, a.last_chased_at) ? `. ${chasedText(a.chase_count, a.last_chased_at)}` : ""}`}>
             <span className={`truncate ${t.key === "declined" || t.key === "released" ? "line-through text-slate-500" : "text-slate-800"}`}>{name}</span>
             <span className={`ml-auto shrink-0 rounded px-1 text-[10px] font-medium leading-4 ${t.pill}`}>
-              {compact ? t.short : `${t.label}${t.detail && t.key === "release" ? `: ${t.detail}` : ""}`}
+              {compact ? t.short : `${t.label}${t.detail && t.key === "release" ? `: ${t.detail}` : ""}${t.key === "pending" && a.chase_count ? ` (${a.chase_count}×)` : ""}`}
             </span>
+            {shiftId && t.key === "pending" && a.profile_id && <RemindButton shiftId={shiftId} profileId={a.profile_id} small />}
           </div>
         );
       })}
