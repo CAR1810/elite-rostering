@@ -21,7 +21,7 @@ export default async function FindWork() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold">Find work</h1>
-        <p className="text-sm text-slate-600">Shifts the office has offered you. Apply and we&apos;ll confirm.</p>
+        <p className="text-sm text-slate-600">Shifts the office has offered you. Applying doesn&apos;t book you: several people may apply and the office chooses who works. You&apos;ll get a notification if you&apos;re confirmed.</p>
       </div>
       {available.length === 0 && (
         <div className="card text-center py-10 space-y-2">
@@ -35,11 +35,14 @@ export default async function FindWork() {
         <ShiftCard key={s.id} s={s}>
           {statusOf.get(s.id) === "applied" ? (
             <div className="flex items-center justify-between gap-3 rounded-lg bg-green-50 px-3 py-2">
-              <span className="text-green-800 font-medium">Applied, waiting for confirmation</span>
+              <span className="text-green-800 font-medium">Applied, not booked yet. We&apos;ll let you know if you&apos;re confirmed.</span>
               <form action={withdraw.bind(null, s.id)}><button className="text-sm underline">Withdraw</button></form>
             </div>
           ) : (
-            <form action={applyForShift.bind(null, s.id)}><button className="btn w-full py-3">Apply for this shift</button></form>
+            <form action={applyForShift.bind(null, s.id)} className="space-y-2">
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Not guaranteed: you&apos;re only booked once the office confirms you. If it&apos;s filled by someone else you&apos;ll get a stand-down notification.</p>
+              <button className="btn w-full py-3">Apply for this shift</button>
+            </form>
           )}
         </ShiftCard>
       ))}
