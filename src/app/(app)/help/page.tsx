@@ -30,7 +30,10 @@ export default async function HelpPage() {
   const sections: [string, Topic[]][] = isManager ? [["For managers", MANAGER], ["What officers see", OFFICER]] : [["Using the app", OFFICER]];
   return (
     <div className="space-y-6 max-w-3xl">
-      <h1 className="text-2xl font-semibold">Help</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">Help</h1>
+        {isManager && <a href="/quick-start" className="btn-secondary">Printable quick-start sheet for officers</a>}
+      </div>
       {sections.map(([title, topics]) => (
         <section key={title} className="space-y-2">
           <h2 className="font-semibold text-lg">{title}</h2>

@@ -73,7 +73,7 @@ export default async function RolloutPage({ searchParams }: { searchParams: Prom
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Rollout</h1>
-      <p className="text-sm text-slate-600 max-w-3xl">Track everyone moving over from Ubeya. Invite people in batches, then chase anyone who hasn&apos;t joined, turned on notifications or finished their profile.</p>
+      <p className="text-sm text-slate-600 max-w-3xl">Track everyone moving over from Ubeya. Invite people in batches, then chase anyone who hasn&apos;t joined, turned on notifications or finished their profile. Hand out the <a href="/quick-start" className="underline">quick-start sheet</a> too.</p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Step label="Invited" n={total - groups.not_invited.length} tone="" />
