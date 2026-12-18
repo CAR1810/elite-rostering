@@ -24,7 +24,7 @@ const STEPS: { title: string; lines: string[] }[] = [
     "Sign the declaration at the end. We need this for your BS 7858 screening.",
   ] },
   { title: "Find and accept work", lines: [
-    "Find work lists the shifts you're qualified for. Tap Apply.",
+    "Find work lists the shifts you're qualified for. Tap Apply. You're only booked once the office confirms you.",
     "If the office books you directly, tap Accept or Decline on your Home screen.",
     "Check the uniform and site instructions on each shift.",
   ] },

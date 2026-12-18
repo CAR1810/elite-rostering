@@ -116,9 +116,28 @@ export async function sendOffers(shiftId: string, form: FormData) {
   });
   const { error } = await supabase.from("shift_offers").upsert(rows, { onConflict: "shift_id,profile_id", ignoreDuplicates: true });
   if (error) throw new Error(error.message);
-  const result = await sendPush(ids, "New shift available", await shiftSummary(shiftId), "/me");
+  const result = await sendPush(ids, "New shift available",
+    `${await shiftSummary(shiftId)}. Apply in the app. Not guaranteed until the office confirms you.`, "/me/shifts");
   revalidatePath(`/shifts/${shiftId}`);
   redirect(`/shifts/${shiftId}?pushed=${result.sent}&offered=${ids.length}`);
+}
+
+/** Once a shift has all the staff it needs, tell everyone else who applied that it's been filled
+ *  (push + a message in their conversation with the office) and mark them as not chosen. */
+async function standDownIfFilled(shiftId: string, managerId: string) {
+  const supabase = await createClient();
+  const { data: shift } = await supabase.from("shifts").select("status").eq("id", shiftId).single();
+  if (shift?.status !== "filled") return 0;
+  const { data: waiting } = await supabase.from("shift_applications").select("profile_id").eq("shift_id", shiftId).eq("status", "applied");
+  const ids = (waiting ?? []).map((w) => w.profile_id);
+  if (!ids.length) return 0;
+  await supabase.from("shift_applications").update({ status: "declined", decided_at: new Date().toISOString(), decided_by: managerId })
+    .eq("shift_id", shiftId).eq("status", "applied");
+  const summary = await shiftSummary(shiftId);
+  const body = `Stand down: this shift has now been filled, ${summary}. Thanks for applying, you're not needed for it. Keep an eye out for more offers.`;
+  await supabase.from("messages").insert(ids.map((profile_id) => ({ profile_id, sender_id: managerId, body })));
+  await sendPush(ids, "Shift filled: stand down", `${summary} has been filled. You're not needed for this one.`, "/me/messages");
+  return ids.length;
 }
 
 export async function decide(shiftId: string, profileId: string, status: "confirmed" | "declined") {
@@ -135,7 +154,8 @@ export async function decide(shiftId: string, profileId: string, status: "confir
   if (error) throw new Error(error.message);
   const summary = await shiftSummary(shiftId);
   await sendPush([profileId], status === "confirmed" ? "Shift confirmed" : "Shift not confirmed",
-    status === "confirmed" ? `You're booked: ${summary}` : `Sorry, this shift has been filled: ${summary}`, "/me");
+    status === "confirmed" ? `You're booked: ${summary}` : `Sorry, you haven't been chosen for this shift: ${summary}`, "/me");
+  if (status === "confirmed") await standDownIfFilled(shiftId, me.id);
   revalidatePath(`/shifts/${shiftId}`);
 }
 
@@ -186,6 +206,7 @@ export async function assignStaff(shiftId: string, form: FormData) {
   if (error) throw new Error(error.message);
   await supabase.from("shift_offers").upsert({ shift_id: shiftId, profile_id: profileId }, { onConflict: "shift_id,profile_id", ignoreDuplicates: true });
   await sendPush([profileId!], "You've been booked on a shift", await shiftSummary(shiftId), "/me");
+  await standDownIfFilled(shiftId, me.id);
   revalidatePath(`/shifts/${shiftId}`);
   redirect(`/shifts/${shiftId}?assign=assigned`);
 }

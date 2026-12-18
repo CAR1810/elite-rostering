@@ -135,6 +135,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
 
       <section className="card space-y-3">
         <h2 className="font-semibold">Staff on this shift</h2>
+        <p className="text-sm text-slate-600">Applicants aren&apos;t booked until you press Confirm. Once all {s.officers_needed} place{s.officers_needed === 1 ? " is" : "s are"} filled, anyone else who applied is sent a stand-down notification automatically.</p>
         {(apps ?? []).length === 0 && <p className="text-sm text-slate-500">No one is booked or has applied yet.</p>}
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
         {(apps ?? []).map((a: any) => {
