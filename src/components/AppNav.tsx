@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-type IconName = "home" | "rota" | "calendar" | "clock" | "money" | "people" | "send" | "building" | "log" | "chat" | "user" | "key" | "menu" | "briefcase" | "out" | "x";
+type IconName = "home" | "rota" | "calendar" | "clock" | "money" | "people" | "send" | "building" | "log" | "chat" | "user" | "key" | "menu" | "briefcase" | "out" | "x" | "help" | "flag";
 
 const PATHS: Record<IconName, string> = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
@@ -23,6 +23,8 @@ const PATHS: Record<IconName, string> = {
   briefcase: "M9 6V4h6v2M4 7h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zm-1 6h18",
   out: "M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5m5 5H3",
   x: "M6 6l12 12M18 6 6 18",
+  help: "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
+  flag: "M4 21V4m0 0h12l-2 4 2 4H4",
 };
 
 export function Icon({ name, className = "w-5 h-5" }: { name: IconName; className?: string }) {
@@ -90,6 +92,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
                 </Link>
               ))}
               <Link href="/me/password" className={`px-3 py-1.5 rounded-lg ${path === "/me/password" ? "bg-white/15" : "text-slate-300 hover:text-white"}`}>Password</Link>
+              <Link href="/help" className={`px-3 py-1.5 rounded-lg ${path === "/help" ? "bg-white/15" : "text-slate-300 hover:text-white"}`}>Help</Link>
             </nav>
             <div className="ml-auto"><SignOut className="flex items-center gap-1.5 text-sm text-slate-300 hover:text-white" /></div>
           </div>
@@ -126,6 +129,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
     ] },
     { title: "People and sites", items: [
       { href: "/staff", label: "Staff", icon: "people" },
+      { href: "/rollout", label: "Rollout", icon: "flag" },
       { href: "/clients", label: "Clients", icon: "building" },
     ] },
     { title: "Money", items: [
@@ -136,6 +140,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
       { href: "/me", label: "My shifts", icon: "briefcase" },
       { href: "/me/profile", label: "My profile", icon: "user" },
       { href: "/me/password", label: "Password", icon: "key" },
+      { href: "/help", label: "Help", icon: "help" },
       ...(isAdmin ? [{ href: "/audit", label: "Audit log", icon: "log" as IconName }] : []),
     ] },
   ];

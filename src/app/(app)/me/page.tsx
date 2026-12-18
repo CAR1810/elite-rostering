@@ -252,6 +252,10 @@ export default async function MyPage() {
         <span className="grow"><b>My profile</b><span className="block text-slate-500">Photo, SIA badge, addresses, work history, documents and bank details</span></span>
         <span className="text-slate-400 text-xl">›</span>
       </Link>
+      <Link href="/help" className="card flex items-center gap-3 text-sm hover:bg-slate-50">
+        <span className="grow"><b>Help</b><span className="block text-slate-500">Installing the app, notifications, clocking in, earnings</span></span>
+        <span className="text-slate-400 text-xl">›</span>
+      </Link>
     </div>
   );
 }

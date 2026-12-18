@@ -1,0 +1,48 @@
+import { getMe } from "@/lib/auth";
+
+type Topic = { q: string; a: React.ReactNode };
+
+const OFFICER: Topic[] = [
+  { q: "Install the app on your phone", a: <>On iPhone, open the app in Safari, tap the Share button, then <b>Add to Home Screen</b>. On Android, open it in Chrome and tap <b>Install app</b> (or the menu, then Add to Home screen). Open it from the new icon from then on.</> },
+  { q: "Turn on notifications", a: <>Open the app from your home screen and tap <b>Turn on notifications</b>, then Allow. You&apos;ll then hear about new shifts, bookings, reminders and messages straight away. On iPhone this only works once the app is on your home screen.</> },
+  { q: "Find and apply for work", a: <>Go to <b>Find work</b>. Shifts you&apos;re qualified for appear there. Tap <b>Apply</b>; the office will confirm you. If the office books you directly, accept or decline it on your Home screen.</> },
+  { q: "Clock in and out", a: <>When you arrive (from 30 minutes before the start), open the shift on Home and tap <b>Clock in</b>. Allow location and camera: it takes a photo stamped with the time, date and place. You must be at the site. If you have no signal it saves and sends when you&apos;re back online. Tap <b>Clock out</b> at the end.</> },
+  { q: "Can't make a shift", a: <>Open the shift and tap <b>Can&apos;t make this shift?</b>, choose sickness, holiday or no longer available, and send. The office decides and lets you know. Please still phone the office if it&apos;s short notice.</> },
+  { q: "Your earnings", a: <>Home shows your pay for this month and last month from shifts the office has approved, what&apos;s waiting for approval, and an estimate for shifts still to come. Amounts are before tax.</> },
+  { q: "Your profile and documents", a: <>Under <b>Profile</b>, add your photo, SIA badge, 5 years of addresses and work history, ID and right to work documents, certificates and bank details, then sign the declaration. We need all of this for your BS 7858 screening.</> },
+  { q: "Forgotten your password", a: <>Ask the office for a new sign-in link. You can change your password any time under Password.</> },
+];
+
+const MANAGER: Topic[] = [
+  { q: "Move staff over from Ubeya", a: <>Import staff from a spreadsheet (Staff, then Import). Then go to <b>Rollout</b>, open &quot;Not invited&quot;, tick people and create sign-in links. Send each link by WhatsApp or text, or download them as a spreadsheet. Use the other Rollout tabs to chase anyone who hasn&apos;t joined, turned on notifications or finished their profile.</> },
+  { q: "Post shifts and events", a: <>On the <b>Rota</b>, fill in &quot;Post a shift&quot;. Add a row for each start time, with its role and number of staff; several rows make one event. Leave rates blank to use the site&apos;s rates. Use &quot;Copy last week&quot; for regular work.</> },
+  { q: "Fill a shift", a: <>Open the shift, tick who to offer it to (only qualified, available staff are listed) and send. Confirm applicants as they come in, or use <b>Assign someone directly</b>. Overriding the usual rules needs a comment.</> },
+  { q: "On the day", a: <>The <b>Dashboard</b> shows who&apos;s on site, who&apos;s late (with a phone link) and who hasn&apos;t clocked out. Managers get a push notification 10 minutes after a missed start, so make sure notifications are on.</> },
+  { q: "Timesheets and payroll", a: <>Under <b>Timesheets</b>, pick the pay period, correct any missed clock-outs (a reason is required) and approve. Then download the payroll export in Ubeya&apos;s format. Bank details are only included when an admin downloads it.</> },
+  { q: "Rates, margins and uniform", a: <>On each site&apos;s page set the charge and pay rate for each role, and the usual uniform. <b>Financials</b> shows charged, paid and margin by client, site and role.</> },
+  { q: "Staff records and BS 7858", a: <>Staff fill in most of their own file. Check what they&apos;ve submitted from the Dashboard, verify SIA licences on the SIA register and mark them checked, and complete the screening checks on their record.</> },
+  { q: "Messages", a: <>Use <b>Messages</b> for one person, several, or everyone; and &quot;Message everyone booked on this shift&quot; for briefings. Staff replies notify all managers.</> },
+];
+
+export default async function HelpPage() {
+  const me = await getMe();
+  const isManager = me.role !== "officer";
+  const sections: [string, Topic[]][] = isManager ? [["For managers", MANAGER], ["What officers see", OFFICER]] : [["Using the app", OFFICER]];
+  return (
+    <div className="space-y-6 max-w-3xl">
+      <h1 className="text-2xl font-semibold">Help</h1>
+      {sections.map(([title, topics]) => (
+        <section key={title} className="space-y-2">
+          <h2 className="font-semibold text-lg">{title}</h2>
+          {topics.map((t) => (
+            <details key={t.q} className="card">
+              <summary className="cursor-pointer font-medium">{t.q}</summary>
+              <p className="text-sm text-slate-700 mt-2">{t.a}</p>
+            </details>
+          ))}
+        </section>
+      ))}
+      <p className="text-sm text-slate-600">Still stuck? {isManager ? "Ask an admin." : "Message the office from the Messages tab, or phone them."}</p>
+    </div>
+  );
+}
