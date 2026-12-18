@@ -24,7 +24,7 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
       .select("id, sent_at, error, method, staff:profiles!sign_in_invites_profile_id_fkey(id, first_name, last_name, user_id), sender:profiles!sign_in_invites_sent_by_fkey(id, first_name, last_name)")
       .order("sent_at", { ascending: false }).limit(300),
     supabase.from("shift_offers")
-      .select("shift_id, profile_id, sent_at, profiles(id, first_name, last_name), shifts(id, starts_at, ends_at, status, sites(name, clients(name)), positions(name))")
+      .select("shift_id, profile_id, sent_at, override_reason, distance_miles, profiles!shift_offers_profile_id_fkey(id, first_name, last_name), shifts(id, starts_at, ends_at, status, sites(name, clients(name)), positions(name))")
       .order("sent_at", { ascending: false }).limit(500),
     supabase.from("shift_applications").select("shift_id, profile_id, status, assigned_manually"),
   ]);
@@ -77,7 +77,7 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
                 return (
                   <tr key={`${o.shift_id}:${o.profile_id}`} className="border-t">
                     <td className="p-3">{when(o.sent_at)}</td>
-                    <td className="p-3"><Link className="underline" href={`/staff/${o.profile_id}`}>{name(o.profiles as unknown as Person)}</Link></td>
+                    <td className="p-3"><Link className="underline" href={`/staff/${o.profile_id}`}>{name(o.profiles as unknown as Person)}</Link>{o.distance_miles != null && <span className="text-xs text-slate-500"> · {Number(o.distance_miles)} mi</span>}{o.override_reason && <div className="text-xs text-amber-700">Override: {o.override_reason}</div>}</td>
                     <td className="p-3">{s ? <Link className="underline" href={`/shifts/${s.id}`}>{fmtDay(s.starts_at)} {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}</Link> : "Deleted"}{s?.positions && <span className="text-slate-500"> · {s.positions.name}</span>}{s?.status === "cancelled" && <span className="text-red-600"> (cancelled)</span>}</td>
                     <td className="p-3">{s?.sites?.name}{s?.sites?.clients && <span className="text-slate-500"> · {s.sites.clients.name}</span>}</td>
                     <td className="p-3">{r ? <span className={r.cls}>{r.text}{a?.assigned_manually ? " (assigned by manager)" : ""}</span> : <span className="text-slate-500">No response</span>}</td>

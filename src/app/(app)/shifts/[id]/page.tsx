@@ -7,6 +7,8 @@ import UniformPicker from "@/components/UniformPicker";
 import { messageShift } from "../../messages/actions";
 import { replyOf } from "@/lib/replies";
 import { RemindButton, chasedText } from "@/components/RemindButton";
+import OfferPicker, { type Candidate } from "@/components/OfferPicker";
+import { refreshHomeLocations } from "@/lib/geo";
 
 type Shift = { id: string; starts_at: string; ends_at: string };
 
@@ -24,14 +26,14 @@ function warningsFor(target: Shift, others: Shift[]) {
   return w;
 }
 
-export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string; assign?: string; pick?: string; messaged?: string }> }) {
+export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string; assign?: string; pick?: string; messaged?: string; offer_error?: string }> }) {
   await requireManager();
   const { id } = await params;
-  const { pushed, offered, assign, pick, messaged } = await searchParams;
+  const { pushed, offered, assign, pick, messaged, offer_error } = await searchParams;
   const supabase = await createClient();
 
   const { data: shift } = await supabase.from("shifts")
-    .select("*, sites(name, address, postcode), positions(name, requires_sia)")
+    .select("*, sites(name, address, postcode, latitude), positions(name, requires_sia)")
     .eq("id", id).maybeSingle();
   if (!shift) notFound();
 
@@ -40,8 +42,9 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
         .eq("event_id", shift.event_id).order("starts_at")
     : { data: null };
   const { data: charge } = await supabase.from("shift_charges").select("charge_rate").eq("shift_id", id).maybeSingle();
-  const [{ data: eligible }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }] = await Promise.all([
-    supabase.rpc("eligible_officers", { p_shift: id }),
+  await refreshHomeLocations(supabase);
+  const [{ data: candidates }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }] = await Promise.all([
+    supabase.rpc("offer_candidates", { p_shift: id }),
     supabase.from("shift_offers").select("profile_id, sent_at").eq("shift_id", id),
     supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
     supabase.from("profiles").select("id, first_name, last_name").eq("active", true).order("last_name"),
@@ -221,26 +224,13 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
         <form action={sendOffers.bind(null, id)} className="card space-y-3">
           <h2 className="font-semibold">Offer this shift</h2>
           <p className="text-sm text-slate-600">
-            Only staff who can work this role, have a complete or conditional BS 7858 file
-            {s.positions?.requires_sia ? ", hold a valid verified SIA licence of the right type" : ""}, aren&apos;t marked unavailable and aren&apos;t already booked are listed.
+            Staff who meet the rules can work this role, have a complete or conditional BS 7858 file
+            {s.positions?.requires_sia ? ", hold a valid verified SIA licence of the right type" : ""}, aren&apos;t marked unavailable and aren&apos;t already booked.
+            You can still offer to others with an override and a reason.
           </p>
-          {(eligible ?? []).length === 0 ? (
-            <p className="text-sm text-amber-700">No eligible staff. Check roles, vetting status and SIA licences on the Staff page.</p>
-          ) : (
-            <>
-              <div className="grid sm:grid-cols-2 gap-1 text-sm">
-                {(eligible ?? []).map((e: { profile_id: string; first_name: string; last_name: string; has_push: boolean }) => (
-                  <label key={e.profile_id} className="flex items-center gap-2">
-                    <input type="checkbox" name="profile_ids" value={e.profile_id} defaultChecked={!offeredIds.has(e.profile_id)} />
-                    {e.first_name} {e.last_name}
-                    {!e.has_push && <span className="text-xs text-slate-500">(notifications off)</span>}
-                    {offeredIds.has(e.profile_id) && <span className="text-xs text-slate-500">(already offered)</span>}
-                  </label>
-                ))}
-              </div>
-              <button className="btn">Send offer to ticked staff</button>
-            </>
-          )}
+          <OfferPicker
+            candidates={((candidates ?? []) as Candidate[]).map((c) => ({ ...c, distance_miles: c.distance_miles == null ? null : Number(c.distance_miles) }))}
+            offered={[...offeredIds]} siteHasLocation={s.sites?.latitude != null} error={offer_error} />
         </form>
       )}
     </div>
