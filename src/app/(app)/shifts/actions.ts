@@ -122,19 +122,28 @@ export async function sendOffers(shiftId: string, form: FormData) {
   redirect(`/shifts/${shiftId}?pushed=${result.sent}&offered=${ids.length}`);
 }
 
-/** Once a shift has all the staff it needs, tell everyone else who applied that it's been filled
- *  (push + a message in their conversation with the office) and mark them as not chosen. */
+/** Once a shift has all the staff it needs, tell everyone else who applied or was offered it that it's been filled
+ *  (push + a message in their conversation with the office). Applicants are marked as not chosen. */
 async function standDownIfFilled(shiftId: string, managerId: string) {
   const supabase = await createClient();
   const { data: shift } = await supabase.from("shifts").select("status").eq("id", shiftId).single();
   if (shift?.status !== "filled") return 0;
-  const { data: waiting } = await supabase.from("shift_applications").select("profile_id").eq("shift_id", shiftId).eq("status", "applied");
-  const ids = (waiting ?? []).map((w) => w.profile_id);
+  const [{ data: apps }, { data: offers }] = await Promise.all([
+    supabase.from("shift_applications").select("profile_id, status").eq("shift_id", shiftId),
+    supabase.from("shift_offers").select("profile_id").eq("shift_id", shiftId),
+  ]);
+  const waiting = (apps ?? []).filter((a) => a.status === "applied").map((a) => a.profile_id);
+  // Offered but never applied: they get the stand-down too, so they know not to keep it free
+  const hasApp = new Set((apps ?? []).map((a) => a.profile_id));
+  const neverApplied = (offers ?? []).map((o) => o.profile_id).filter((id) => !hasApp.has(id));
+  const ids = [...waiting, ...neverApplied];
   if (!ids.length) return 0;
-  await supabase.from("shift_applications").update({ status: "declined", decided_at: new Date().toISOString(), decided_by: managerId })
-    .eq("shift_id", shiftId).eq("status", "applied");
+  if (waiting.length) {
+    await supabase.from("shift_applications").update({ status: "declined", decided_at: new Date().toISOString(), decided_by: managerId })
+      .eq("shift_id", shiftId).eq("status", "applied");
+  }
   const summary = await shiftSummary(shiftId);
-  const body = `Stand down: this shift has now been filled, ${summary}. Thanks for applying, you're not needed for it. Keep an eye out for more offers.`;
+  const body = `Stand down: this shift has now been filled, ${summary}. You're not needed for it. Keep an eye out for more offers.`;
   await supabase.from("messages").insert(ids.map((profile_id) => ({ profile_id, sender_id: managerId, body })));
   await sendPush(ids, "Shift filled: stand down", `${summary} has been filled. You're not needed for this one.`, "/me/messages");
   return ids.length;
