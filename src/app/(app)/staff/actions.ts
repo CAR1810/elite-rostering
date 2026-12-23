@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireManager } from "@/lib/auth";
+import { identityFromForm } from "@/lib/identity";
 
 const str = (f: FormData, k: string) => {
   const v = (f.get(k) ?? "").toString().trim();
@@ -91,6 +92,15 @@ export async function saveBank(id: string, form: FormData) {
     updated_at: new Date().toISOString(),
   });
   await fail(error);
+  revalidatePath(`/staff/${id}`);
+}
+
+export async function saveIdentity(id: string, form: FormData) {
+  await requireManager();
+  const r = identityFromForm(form);
+  if ("error" in r) throw new Error(r.error);
+  const supabase = await createClient();
+  await fail((await supabase.from("staff_identity").upsert({ profile_id: id, ...r.values, updated_at: new Date().toISOString() })).error);
   revalidatePath(`/staff/${id}`);
 }
 

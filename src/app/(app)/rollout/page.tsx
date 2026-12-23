@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDay } from "@/lib/time";
-import { profileSteps } from "@/lib/vetting";
+import { identityDone, profileSteps } from "@/lib/vetting";
 import InviteLinks from "./InviteLinks";
 import { nudge } from "./actions";
 
@@ -20,7 +20,7 @@ export default async function RolloutPage({ searchParams }: { searchParams: Prom
   const supabase = await createClient();
   const [{ data: staff }, { data: links }, { data: bankIds }] = await Promise.all([
     supabase.from("profiles")
-      .select("id, first_name, last_name, role, phone, user_id, photo_path, date_of_birth, push_subscriptions(id), sia_licences!sia_licences_profile_id_fkey(id), vetting_files!vetting_files_profile_id_fkey(id_document_paths, proof_of_address_paths, rtw_document_paths, rtw_share_code, declaration_signed_on), address_history(from_date, to_date), history_entries(kind, from_date, to_date, gap_explanation), staff_certificates(id)")
+      .select("id, first_name, last_name, role, phone, user_id, photo_path, date_of_birth, push_subscriptions(id), sia_licences!sia_licences_profile_id_fkey(id), vetting_files!vetting_files_profile_id_fkey(id_document_paths, proof_of_address_paths, rtw_document_paths, rtw_share_code, declaration_signed_on), address_history(from_date, to_date), history_entries(kind, from_date, to_date, gap_explanation), staff_certificates(id), staff_identity(ni_number, nok_name, nok_phone)")
       .eq("active", true).order("last_name"),
     supabase.from("password_links").select("profile_id, created_at, expires_at, used_at").order("created_at", { ascending: false }),
     supabase.rpc("staff_with_bank"),
@@ -37,7 +37,7 @@ export default async function RolloutPage({ searchParams }: { searchParams: Prom
       profile: s, siaCount: (s.sia_licences ?? []).length, addresses: s.address_history ?? [], history: s.history_entries ?? [],
       idDocs: (v?.id_document_paths ?? []).length, addressDocs: (v?.proof_of_address_paths ?? []).length,
       rtwDocs: (v?.rtw_document_paths ?? []).length, shareCode: v?.rtw_share_code ?? null,
-      certCount: (s.staff_certificates ?? []).length, hasBank: banked.has(s.id), declarationSignedOn: v?.declaration_signed_on ?? null,
+      certCount: (s.staff_certificates ?? []).length, hasBank: banked.has(s.id), hasIdentity: identityDone([s.staff_identity].flat()[0]), declarationSignedOn: v?.declaration_signed_on ?? null,
     });
     const link = lastLink.get(s.id);
     const stage: Stage = s.user_id ? "joined" : !link ? "not_invited" : Date.parse(link.expires_at) < now ? "expired" : "invited";

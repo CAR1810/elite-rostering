@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { checklist, findGaps, profileSteps } from "@/lib/vetting";
+import { checklist, findGaps, identityDone, profileSteps } from "@/lib/vetting";
+import IdentityFields from "@/components/IdentityFields";
 import PasswordLink from "@/components/PasswordLink";
-import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, verifySia, saveBank, saveVetting, updateReference, updateStaff } from "../actions";
+import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, verifySia, saveBank, saveIdentity, saveVetting, updateReference, updateStaff } from "../actions";
 
 const uk = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
 
@@ -21,7 +22,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
   const me = await requireManager();
   const supabase = await createClient();
 
-  const [{ data: p }, { data: positions }, { data: mine }, { data: sia }, { data: vetting }, { data: addresses }, { data: history }, { data: bank }, { data: certs }] =
+  const [{ data: p }, { data: positions }, { data: mine }, { data: sia }, { data: vetting }, { data: addresses }, { data: history }, { data: bank }, { data: certs }, { data: identity }] =
     await Promise.all([
       supabase.from("profiles").select("*").eq("id", id).maybeSingle(),
       supabase.from("positions").select("id, name, requires_sia").order("name"),
@@ -32,6 +33,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
       supabase.from("history_entries").select("*, reference_requests(*)").eq("profile_id", id).order("from_date", { ascending: false }),
       me.role === "admin" ? supabase.from("bank_details").select("*").eq("profile_id", id).maybeSingle() : Promise.resolve({ data: null }),
       supabase.from("staff_certificates").select("*").eq("profile_id", id).order("expires_on"),
+      supabase.from("staff_identity").select("*").eq("profile_id", id).maybeSingle(),
     ]);
   if (!p) notFound();
 
@@ -61,7 +63,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
     profile: p, siaCount: (sia ?? []).length, addresses: addresses ?? [], history: history ?? [],
     idDocs: (vetting?.id_document_paths ?? []).length, addressDocs: (vetting?.proof_of_address_paths ?? []).length,
     rtwDocs: (vetting?.rtw_document_paths ?? []).length, shareCode: vetting?.rtw_share_code ?? null,
-    certCount: (certs ?? []).length, hasBank: Boolean(hasBank), declarationSignedOn: vetting?.declaration_signed_on ?? null,
+    certCount: (certs ?? []).length, hasBank: Boolean(hasBank), hasIdentity: identityDone(identity), declarationSignedOn: vetting?.declaration_signed_on ?? null,
   });
 
   return (
@@ -167,6 +169,12 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={p.active} /> Active</label>
         <p className="text-xs text-slate-500">{p.user_id ? "Has signed in." : "Hasn't signed in yet. They can sign in with the email above."}</p>
         <button className="btn">Save details</button>
+      </form>
+
+      <form action={saveIdentity.bind(null, id)} className="card space-y-4">
+        <h2 className="font-semibold">NI number, passport and next of kin</h2>
+        <IdentityFields value={identity} />
+        <button className="btn">Save</button>
       </form>
 
       {/* SIA */}

@@ -54,7 +54,11 @@ export function checklist(v: Vetting | null, opts: {
   return { items, done: items.filter((i) => i.done).length, total: items.length };
 }
 
-/** The eight things a staff member fills in on "My profile", and whether each is done. */
+/** NI number and an emergency contact are needed from everyone; not everyone has a passport. */
+export const identityDone = (i: { ni_number?: string | null; nok_name?: string | null; nok_phone?: string | null } | null | undefined) =>
+  Boolean(i?.ni_number && i.nok_name && i.nok_phone);
+
+/** The nine things a staff member fills in on "My profile", and whether each is done. */
 export function profileSteps(d: {
   profile: { photo_path?: string | null; phone?: string | null; date_of_birth?: string | null } | null;
   siaCount: number;
@@ -63,6 +67,7 @@ export function profileSteps(d: {
   idDocs: number; addressDocs: number; rtwDocs: number; shareCode: string | null;
   certCount: number;
   hasBank: boolean;
+  hasIdentity: boolean;
   declarationSignedOn: string | null;
 }) {
   const missingDetails = [
@@ -79,6 +84,7 @@ export function profileSteps(d: {
       detail: [d.idDocs ? "ID ✓" : "ID missing", d.addressDocs ? "proof of address ✓" : "proof of address missing", d.rtwDocs || d.shareCode ? "right to work ✓" : "right to work missing"].join(", ") },
     { title: "Training and certificates", done: d.certCount > 0, detail: d.certCount ? `${d.certCount} added` : "None added" },
     { title: "Bank details", done: d.hasBank, detail: d.hasBank ? "Added" : "Not added" },
+    { title: "NI number and next of kin", done: d.hasIdentity, detail: d.hasIdentity ? "Added" : "NI number, next of kin name or phone missing" },
     { title: "Signed consent and declaration", done: Boolean(d.declarationSignedOn), detail: d.declarationSignedOn ? `Signed ${new Date(d.declarationSignedOn).toLocaleDateString("en-GB")}` : "Not signed" },
   ];
   return { steps, done: steps.filter((s) => s.done).length, total: steps.length };

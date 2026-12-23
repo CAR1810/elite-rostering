@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { profileSteps } from "@/lib/vetting";
+import { identityDone, profileSteps } from "@/lib/vetting";
 
 const STATUS_LABEL: Record<string, string> = {
   not_started: "Not started", in_progress: "In progress", conditional: "Conditional", complete: "Complete", failed: "Failed",
@@ -21,7 +21,7 @@ export default async function StaffPage() {
   const supabase = await createClient();
   const { data: staff } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, role, phone, active, photo_path, date_of_birth, profile_positions(positions(name)), sia_licences!sia_licences_profile_id_fkey(expires_on), vetting_files!vetting_files_profile_id_fkey(status, id_document_paths, proof_of_address_paths, rtw_document_paths, rtw_share_code, declaration_signed_on), address_history(from_date, to_date), history_entries(kind, from_date, to_date, gap_explanation), staff_certificates(id)")
+    .select("id, first_name, last_name, role, phone, active, photo_path, date_of_birth, profile_positions(positions(name)), sia_licences!sia_licences_profile_id_fkey(expires_on), vetting_files!vetting_files_profile_id_fkey(status, id_document_paths, proof_of_address_paths, rtw_document_paths, rtw_share_code, declaration_signed_on), address_history(from_date, to_date), history_entries(kind, from_date, to_date, gap_explanation), staff_certificates(id), staff_identity(ni_number, nok_name, nok_phone)")
     .order("last_name");
   const { data: bankIds } = await supabase.rpc("staff_with_bank");
   const banked = new Set(((bankIds ?? []) as { profile_id: string }[]).map((b) => b.profile_id));
@@ -30,7 +30,7 @@ export default async function StaffPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Staff</h1>
-        <div className="flex gap-2"><Link href="/staff/import" className="btn-secondary">Import from spreadsheet</Link><Link href="/staff/new" className="btn">Add staff member</Link></div>
+        <div className="flex flex-wrap justify-end gap-2"><Link href="/staff/report" className="btn-secondary">Report for a client</Link><Link href="/staff/import" className="btn-secondary">Import from spreadsheet</Link><Link href="/staff/new" className="btn">Add staff member</Link></div>
       </div>
       <div className="card overflow-x-auto p-0">
         <table className="w-full text-sm">
@@ -53,7 +53,9 @@ export default async function StaffPage() {
                 profile: s, siaCount: (s.sia_licences ?? []).length, addresses: s.address_history ?? [], history: s.history_entries ?? [],
                 idDocs: (v?.id_document_paths ?? []).length, addressDocs: (v?.proof_of_address_paths ?? []).length,
                 rtwDocs: (v?.rtw_document_paths ?? []).length, shareCode: v?.rtw_share_code ?? null,
-                certCount: (s.staff_certificates ?? []).length, hasBank: banked.has(s.id), declarationSignedOn: v?.declaration_signed_on ?? null,
+                certCount: (s.staff_certificates ?? []).length, hasBank: banked.has(s.id),
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                hasIdentity: identityDone([s.staff_identity as any].flat()[0]), declarationSignedOn: v?.declaration_signed_on ?? null,
               });
               return (
                 <tr key={s.id} className={`border-t ${s.active ? "" : "opacity-50"}`}>
