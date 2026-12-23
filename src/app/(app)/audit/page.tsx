@@ -2,14 +2,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fieldLabel } from "@/lib/staffReport";
 import { fmtDay, fmtTime } from "@/lib/time";
 
 const TABLE_LABEL: Record<string, string> = {
   profiles: "Staff record", bank_details: "Bank details", sia_licences: "SIA licence", vetting_files: "BS 7858 file",
   staff_certificates: "Certificate", shifts: "Shift", shift_applications: "Booking", attendance: "Clock in/out or timesheet",
-  clients: "Client", sites: "Site", site_rates: "Site rates", shift_charges: "Shift charge rate",
+  clients: "Client", sites: "Site", site_rates: "Site rates", staff_identity: "NI, passport and next of kin", staff_reports: "Staff information report", shift_charges: "Shift charge rate",
 };
-const ACTION_LABEL: Record<string, string> = { insert: "Added", update: "Changed", delete: "Deleted" };
+const ACTION_LABEL: Record<string, string> = { insert: "Added", update: "Changed", delete: "Deleted", export: "Ran" };
 
 function show(v: unknown): string {
   if (v === null || v === undefined || v === "") return "empty";
@@ -20,7 +21,7 @@ function show(v: unknown): string {
 function linkFor(table: string, rowId: string | null) {
   if (!rowId) return null;
   const [a] = rowId.split(":");
-  if (table === "profiles") return `/staff/${a}`;
+  if (table === "profiles" || table === "staff_identity") return `/staff/${a}`;
   if (["shifts", "shift_applications", "attendance", "shift_charges"].includes(table)) return `/shifts/${a}`;
   return null;
 }
@@ -35,14 +36,17 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
     .order("at", { ascending: false }).range((pageNo - 1) * size, pageNo * size - 1);
   if (table) q = q.eq("table_name", table);
   const { data: rows } = await q;
-  const ids = [...new Set((rows ?? []).map((r) => r.actor_id).filter(Boolean))] as string[];
-  const { data: people } = ids.length ? await supabase.from("profiles").select("id, first_name, last_name").in("id", ids) : { data: [] };
-  const nameOf = new Map((people ?? []).map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
+  const ids = [...new Set((rows ?? []).flatMap((r) => [r.actor_id, ...(r.table_name === "staff_reports" ? r.changes?.staff ?? [] : [])]).filter(Boolean))] as string[];
+  const people: { id: string; first_name: string; last_name: string }[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    people.push(...((await supabase.from("profiles").select("id, first_name, last_name").in("id", ids.slice(i, i + 100))).data ?? []));
+  }
+  const nameOf = new Map(people.map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
 
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Audit log</h1>
-      <p className="text-sm text-slate-600">Every change to staff records, vetting, licences, shifts, bookings, timesheets, clients, sites and rates. Admins only. Bank details are recorded as changed, without the numbers.</p>
+      <p className="text-sm text-slate-600">Every change to staff records, vetting, licences, shifts, bookings, timesheets, clients, sites and rates. Admins only. Bank, NI, passport and next of kin details are recorded as changed, without the details themselves. Staff information reports show who they were for and what they included.</p>
       <form className="flex gap-2 items-end">
         <div>
           <label className="label">Show</label>
@@ -66,7 +70,13 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
                   <td className="p-2">{r.actor_id ? nameOf.get(r.actor_id) ?? "Unknown" : "System"}</td>
                   <td className="p-2">{ACTION_LABEL[r.action] ?? r.action} {(TABLE_LABEL[r.table_name] ?? r.table_name).toLowerCase()}{href && <> · <Link className="underline" href={href}>open</Link></>}</td>
                   <td className="p-2 text-slate-600">
-                    {r.action === "update"
+                    {r.action === "export"
+                      ? <>
+                          <div><b>For</b>: {show(changes.client)} ({changes.format === "print" ? "print or PDF" : "Excel"})</div>
+                          <div><b>Staff</b>: {((changes.staff ?? []) as string[]).map((s) => nameOf.get(s) ?? "Removed staff member").join(", ")}</div>
+                          <div><b>Details</b>: {((changes.fields ?? []) as string[]).map(fieldLabel).join(", ")}</div>
+                        </>
+                      : r.action === "update"
                       ? Object.entries(changes).map(([k, v]) => (
                           <div key={k}><b>{k.replace(/_/g, " ")}</b>: {Array.isArray(v) ? `${show(v[0])} → ${show(v[1])}` : show(v)}</div>
                         ))

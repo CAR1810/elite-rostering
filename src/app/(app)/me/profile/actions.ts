@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getMe } from "@/lib/auth";
+import { identityFromForm } from "@/lib/identity";
 
 const str = (f: FormData, k: string) => {
   const v = (f.get(k) ?? "").toString().trim();
@@ -109,6 +110,15 @@ export async function saveMyBank(form: FormData) {
     profile_id: me.id, account_number: account, sort_code: sort, account_name: str(form, "account_name"),
     updated_at: new Date().toISOString(),
   }));
+  done();
+}
+
+export async function saveMyIdentity(form: FormData) {
+  const me = await getMe();
+  const r = identityFromForm(form);
+  if ("error" in r) throw new Error(r.error);
+  const supabase = await createClient();
+  await check(supabase.from("staff_identity").upsert({ profile_id: me.id, ...r.values, updated_at: new Date().toISOString() }));
   done();
 }
 

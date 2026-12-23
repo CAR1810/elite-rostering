@@ -1,11 +1,12 @@
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { coversYears, findGaps } from "@/lib/vetting";
+import { coversYears, findGaps, identityDone } from "@/lib/vetting";
 import ImageUpload from "@/components/ImageUpload";
 import DocumentUpload from "@/components/DocumentUpload";
+import IdentityFields from "@/components/IdentityFields";
 import {
   addMyAddress, addMyCertificate, addMyHistory, addMySia, removeMyAddress, removeMyHistory, removeMySia,
-  saveMyBank, saveMyDetails, saveShareCode, signDeclarations,
+  saveMyBank, saveMyDetails, saveMyIdentity, saveShareCode, signDeclarations,
 } from "./actions";
 
 const uk = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
@@ -31,7 +32,7 @@ function Step({ n, title, done, children }: { n: number; title: string; done: bo
 export default async function MyProfile() {
   const me = await getMe();
   const supabase = await createClient();
-  const [{ data: p }, { data: sia }, { data: addresses }, { data: history }, { data: certs }, { data: bank }, { data: vet }] = await Promise.all([
+  const [{ data: p }, { data: sia }, { data: addresses }, { data: history }, { data: certs }, { data: bank }, { data: vet }, { data: identity }] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", me.id).single(),
     supabase.from("sia_licences").select("*").eq("profile_id", me.id).order("expires_on", { ascending: false }),
     supabase.from("address_history").select("*").eq("profile_id", me.id).order("from_date", { ascending: false }),
@@ -39,6 +40,7 @@ export default async function MyProfile() {
     supabase.from("staff_certificates").select("*").eq("profile_id", me.id).order("expires_on"),
     supabase.from("bank_details").select("*").eq("profile_id", me.id).maybeSingle(),
     supabase.rpc("my_vetting").maybeSingle(),
+    supabase.from("staff_identity").select("*").eq("profile_id", me.id).maybeSingle(),
   ]);
   const photoUrl = p?.photo_path ? (await supabase.storage.from("staff-documents").createSignedUrl(p.photo_path, 3600)).data?.signedUrl : null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -53,6 +55,7 @@ export default async function MyProfile() {
     { title: "Identity and right to work documents", done: v.id_docs > 0 && v.address_docs > 0 && (v.rtw_docs > 0 || Boolean(v.rtw_share_code)) },
     { title: "Training and certificates", done: (certs ?? []).length > 0 },
     { title: "Bank details", done: Boolean(bank?.account_number) },
+    { title: "NI number, passport and next of kin", done: identityDone(identity) },
     { title: "Sign your declarations", done: Boolean(v.declaration_signed_on) },
   ];
   const doneCount = steps.filter((s) => s.done).length;
@@ -222,7 +225,16 @@ export default async function MyProfile() {
         <p className="text-xs text-slate-500">Only you and the office admins can see these.</p>
       </Step>
 
-      <Step n={8} title="Sign your declarations" done={steps[7].done}>
+      <Step n={8} title="NI number, passport and next of kin" done={steps[7].done}>
+        <p className="text-sm text-slate-600">If you don&apos;t have a passport, leave those boxes blank. Your next of kin is who we&apos;d contact in an emergency.</p>
+        <form action={saveMyIdentity} className="space-y-3">
+          <IdentityFields value={identity} />
+          <button className="btn">Save</button>
+        </form>
+        <p className="text-xs text-slate-500">The office can see these. Some clients ask for staff details before you can work at their sites, and we may share these with them for that.</p>
+      </Step>
+
+      <Step n={9} title="Sign your declarations" done={steps[8].done}>
         {v.declaration_signed_on ? (
           <p className="text-sm text-green-700">Signed on {uk(v.declaration_signed_on)}.</p>
         ) : (
