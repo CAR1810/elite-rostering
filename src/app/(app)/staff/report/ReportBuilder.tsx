@@ -13,8 +13,8 @@ const toggle = (set: Set<string>, key: string) => {
   return next;
 };
 
-export default function ReportBuilder({ people, clientName, clientNames, preselect }: {
-  people: Person[]; clientName: string; clientNames: string[]; preselect: boolean;
+export default function ReportBuilder({ people, clientName, eventName, clientNames, preselect }: {
+  people: Person[]; clientName: string; eventName: string; clientNames: string[]; preselect: boolean;
 }) {
   const [picked, setPicked] = useState(() => new Set(preselect ? people.map((p) => p.id) : []));
   const [fields, setFields] = useState(() => new Set(STANDARD));
@@ -27,6 +27,8 @@ export default function ReportBuilder({ people, clientName, clientNames, presele
   return (
     <form action="/staff/report/export" method="post" className="space-y-4">
       {[...picked].map((id) => <input key={id} type="hidden" name="ids" value={id} />)}
+
+      {eventName && <input type="hidden" name="event" value={eventName} />}
 
       <section className="card space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -75,7 +77,7 @@ export default function ReportBuilder({ people, clientName, clientNames, presele
                   </tr>
                 );
               })}
-              {!visible.length && <tr><td className="p-4 text-slate-500">{people.length ? "Nobody matches that search." : "Nobody was booked at this client between these dates."}</td></tr>}
+              {!visible.length && <tr><td className="p-4 text-slate-500">{people.length ? "Nobody matches that search." : eventName ? "Nobody is booked on this event yet." : clientName ? "Nobody was booked at this client between these dates." : "No active staff yet."}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -86,6 +88,7 @@ export default function ReportBuilder({ people, clientName, clientNames, presele
           <label className="label" htmlFor="for">Who is it for?</label>
           <input id="for" name="for" list="report-clients" required defaultValue={clientName} className="input" placeholder="Client name" />
           <datalist id="report-clients">{clientNames.map((c) => <option key={c} value={c} />)}</datalist>
+          {eventName && <p className="text-sm text-slate-600 mt-1">Event: {eventName}</p>}
         </div>
         {incomplete > 0 && <p className="text-sm text-amber-700">{incomplete} of the {picked.size} chosen {incomplete === 1 ? "has" : "have"} details missing. Those boxes will be blank.</p>}
         <div className="flex flex-wrap gap-2">

@@ -10,7 +10,9 @@ const problem = (message: string, status: number) => new Response(message, { sta
 export async function POST(req: Request) {
   await requireManager();
   const form = await req.formData();
-  const client = (form.get("for") ?? "").toString().trim().slice(0, 200);
+  const recipient = (form.get("for") ?? "").toString().trim().slice(0, 200);
+  const event = (form.get("event") ?? "").toString().trim().slice(0, 200);
+  const client = recipient && event ? `${recipient} - ${event}` : recipient;
   const chosen = new Set(form.getAll("fields").map(String));
   const fields = REPORT_FIELDS.filter((f) => chosen.has(f.key));
   const ids = [...new Set(form.getAll("ids").map(String))].filter((id) => /^[0-9a-f-]{36}$/i.test(id));
