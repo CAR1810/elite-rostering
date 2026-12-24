@@ -118,12 +118,12 @@ export default function ClockButton({ shiftId, profileId, siteName, action }: { 
         <div className="space-y-2">
           <video ref={videoRef} playsInline muted className="w-full rounded-lg bg-black" />
           <div className="flex gap-2">
-            <button onClick={snap} disabled={step === "saving"} className="btn grow bg-green-600">{step === "saving" ? "Saving..." : `Take photo and ${label.toLowerCase()}`}</button>
+            <button onClick={snap} disabled={step === "saving"} className="btn-accent grow">{step === "saving" ? "Saving..." : `Take photo and ${label.toLowerCase()}`}</button>
             <button onClick={() => { stop(); setStep("idle"); }} className="btn-secondary">Cancel</button>
           </div>
         </div>
       ) : (
-        <button onClick={start} disabled={step === "locating"} className={`btn w-full ${action === "in" ? "bg-green-600 hover:bg-green-500" : "bg-white text-slate-900 hover:bg-slate-100"}`}>
+        <button onClick={start} disabled={step === "locating"} className="btn-accent w-full">
           {step === "locating" ? "Finding your location..." : label}
         </button>
       )}

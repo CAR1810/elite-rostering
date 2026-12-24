@@ -51,8 +51,8 @@ export default async function QuickStart() {
       <header className="flex items-start justify-between gap-6 border-b-2 border-slate-900 pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <span className="grid place-items-center w-9 h-9 rounded-lg bg-slate-900 text-white text-sm font-bold">ES</span>
-            <h1 className="text-2xl font-bold">Elite Rota: quick start for officers</h1>
+            <span className="grid place-items-center w-9 h-9 rounded-lg bg-hivis text-slate-900 text-sm font-semibold [print-color-adjust:exact]">ES</span>
+            <h1 className="text-2xl font-semibold">Elite Rota: quick start for officers</h1>
           </div>
           <p className="text-sm mt-2">Elite Support Services&apos; app for shifts, clocking in, pay and messages. It replaces Ubeya.</p>
           <p className="text-sm mt-1">Web address: <b>{url.replace(/^https?:\/\//, "")}</b></p>

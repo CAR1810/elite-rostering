@@ -9,7 +9,7 @@ export default async function ImportStaffPage() {
   const { data: positions } = await supabase.from("positions").select("name").order("name");
   return (
     <div className="space-y-4 max-w-2xl">
-      <Link href="/staff" className="text-sm underline">← Staff</Link>
+      <Link href="/staff" className="block w-fit text-sm underline">← Staff</Link>
       <h1 className="text-2xl font-semibold">Import staff from a spreadsheet</h1>
       <div className="card text-sm space-y-2">
         <p>Upload an Excel (.xlsx) or CSV file with one person per row. <a href="/staff/import/template" download className="underline">Download the template</a>.</p>

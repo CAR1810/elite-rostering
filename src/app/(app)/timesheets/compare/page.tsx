@@ -6,7 +6,7 @@ export default async function ComparePage() {
   await requireManager();
   return (
     <div className="space-y-4">
-      <Link href="/timesheets" className="text-sm underline">← Timesheets</Link>
+      <Link href="/timesheets" className="block w-fit text-sm underline">← Timesheets</Link>
       <h1 className="text-2xl font-semibold">Pilot check: compare with Ubeya</h1>
       <p className="text-sm text-slate-600 max-w-2xl">
         Upload Ubeya&apos;s &quot;Detailed payroll report&quot; for a pay period. Each shift is matched to ours by the person&apos;s name and the date,

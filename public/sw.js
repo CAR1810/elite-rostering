@@ -1,7 +1,7 @@
 // Service worker: shows push notifications, opens the app when one is tapped, and keeps the
 // officer's home page and the app's code on the phone so it still opens with no signal
 // (clock-ins made offline are saved and sent later by the page itself).
-const CACHE = "elite-rota-v2";
+const CACHE = "elite-rota-v3";
 const OFFLINE_PAGES = ["/me"];
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -52,7 +52,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: "/icons/icon.svg",
+      icon: "/icons/icon-192.png",
       badge: "/icons/icon.svg",
       data: { url: data.url, shiftId: data.shiftId },
       actions: Array.isArray(data.actions) ? data.actions : [],
@@ -76,7 +76,7 @@ self.addEventListener("notificationclick", (event) => {
       }).then((res) => {
         if (!res.ok || res.redirected) throw new Error("failed");
         return self.registration.showNotification("Thanks, you're confirmed", {
-          body: "The office knows you'll be there on time.", icon: "/icons/icon.svg", badge: "/icons/icon.svg", data: { url: "/me" },
+          body: "The office knows you'll be there on time.", icon: "/icons/icon-192.png", badge: "/icons/icon.svg", data: { url: "/me" },
         });
       }).catch(() => openApp("/me#check")),
     );

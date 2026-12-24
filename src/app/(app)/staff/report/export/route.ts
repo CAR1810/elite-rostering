@@ -59,10 +59,10 @@ function printPage(client: string, date: string, fields: { key: string; label: s
   return `<!DOCTYPE html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(`${title} - ${date}`)}</title>
 <style>
-  body { font: 14px/1.45 system-ui, sans-serif; color: #0f172a; max-width: 800px; margin: 24px auto; padding: 0 16px; }
+  body { font: 14px/1.45 system-ui, sans-serif; color: #11151e; max-width: 800px; margin: 24px auto; padding: 0 16px; }
   h1 { font-size: 22px; margin: 0; } h2 { font-size: 16px; margin: 0 0 8px; }
   header { margin-bottom: 20px; } header p { margin: 4px 0; color: #475569; }
-  button { font: inherit; background: #0f172a; color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; margin-top: 8px; }
+  button { font: inherit; background: #11151e; color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; margin-top: 8px; }
   section { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; break-inside: avoid; }
   dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; margin: 0; }
   dt { font-size: 12px; color: #475569; } dd { margin: 0; overflow-wrap: anywhere; }

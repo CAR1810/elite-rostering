@@ -1,10 +1,67 @@
 @import "tailwindcss";
 
-body { background: #f8fafc; }
+/* The whole look lives here: change --color-hivis (accent) and the slate ramp to rebrand the app. */
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+}
+@theme {
+  --color-hivis: #d9f22b;
+  --color-hivis-dark: #c6de17;
+  --color-slate-50: #f5f6f8;
+  --color-slate-100: #eceef2;
+  --color-slate-200: #dfe3e9;
+  --color-slate-300: #c8ced8;
+  --color-slate-400: #949cab;
+  --color-slate-500: #626b7c;
+  --color-slate-600: #495162;
+  --color-slate-700: #353c4b;
+  --color-slate-800: #222835;
+  --color-slate-900: #11151e;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 1.25;
+  --text-2xl--letter-spacing: -0.01em;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  *, ::before, ::after { border-color: var(--color-slate-200); }
+  body { background: var(--color-slate-50); accent-color: var(--color-slate-900); }
+  b, strong { font-weight: 600; }
+  h1, h2 { text-wrap: balance; }
+  h1 + p { margin-top: 0.25rem; }
+  button:not(:disabled), summary { cursor: pointer; }
+  table { font-variant-numeric: tabular-nums; }
+  th { font-weight: 500; font-size: 0.8125rem; color: var(--color-slate-500); white-space: nowrap; }
+  tbody tr { transition: background-color 0.15s; }
+  .card tbody tr:hover { background-color: var(--color-slate-50); }
+  input[type="checkbox"], input[type="radio"] { width: 1rem; height: 1rem; flex-shrink: 0; }
+  input::file-selector-button { margin-right: 0.75rem; border: 1px solid var(--color-slate-300); border-radius: 0.5rem; background: #fff; padding: 0.375rem 0.75rem; font-weight: 500; cursor: pointer; }
+  :where(a, summary, button).underline {
+    text-underline-offset: 0.22em; text-decoration-color: var(--color-slate-300); transition: text-decoration-color 0.15s;
+  }
+  :where(a, summary, button).underline:hover { text-decoration-color: currentColor; }
+  :focus-visible { outline: 2px solid var(--color-slate-900); outline-offset: 2px; }
+  .on-dark :focus-visible { outline-color: var(--color-hivis); }
+}
+
 @layer components {
-.input { @apply w-full border border-slate-300 rounded-lg px-3 py-2 bg-white; }
+.input { @apply w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-base lg:text-sm text-slate-900 placeholder:text-slate-500 transition-colors hover:border-slate-400 focus-visible:border-slate-900 focus-visible:outline-1 focus-visible:outline-offset-0; }
 .label { @apply block text-sm font-medium text-slate-700 mb-1; }
-.btn { @apply inline-flex items-center justify-center bg-slate-900 text-white rounded-lg px-4 py-2 text-sm font-medium; }
-.btn-secondary { @apply inline-flex items-center justify-center border border-slate-300 bg-white rounded-lg px-4 py-2 text-sm font-medium; }
-.card { @apply bg-white rounded-xl border border-slate-200 p-5; }
+.btn, .btn-secondary, .btn-accent { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-[background-color,border-color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100; }
+.btn { @apply bg-slate-900 text-white hover:bg-slate-700; }
+.btn-secondary { @apply border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 hover:border-slate-400; }
+.btn-accent { @apply bg-hivis text-slate-900 font-semibold hover:bg-hivis-dark; }
+.card { @apply bg-white rounded-xl border border-slate-200 p-5 shadow-[0_1px_2px_rgb(17_21_30/0.04)]; }
+.tab { @apply inline-flex items-center px-3 py-1.5 rounded-lg text-slate-600 transition-colors hover:bg-slate-200/60 hover:text-slate-900; }
+.tab-on { @apply bg-slate-900 text-white hover:bg-slate-900 hover:text-white; }
+.pill { @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap bg-slate-100 text-slate-700; }
+.pill-green { @apply bg-green-100 text-green-800; }
+.pill-amber { @apply bg-amber-100 text-amber-900; }
+.pill-red { @apply bg-red-100 text-red-800; }
+/* Reflective tape, as on the uniform: hi-vis with a silver centre */
+.tape { height: 12px; background: linear-gradient(var(--color-hivis) 0 3px, #cfd4dc 3px 9px, var(--color-hivis) 9px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

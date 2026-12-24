@@ -1,18 +1,21 @@
 import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import Avatar from "@/components/Avatar";
 import { identityDone, profileSteps } from "@/lib/vetting";
 
 const STATUS_LABEL: Record<string, string> = {
   not_started: "Not started", in_progress: "In progress", conditional: "Conditional", complete: "Complete", failed: "Failed",
 };
 
+const STATUS_PILL: Record<string, string> = { complete: "pill-green", conditional: "pill-amber", in_progress: "", not_started: "", failed: "pill-red" };
+
 function expiryBadge(date: string | null) {
   if (!date) return <span className="text-red-600">None</span>;
   const days = Math.round((Date.parse(date) - Date.now()) / 864e5);
   const text = new Date(date).toLocaleDateString("en-GB");
   if (days < 0) return <span className="text-red-600 font-medium">Expired {text}</span>;
-  if (days <= 90) return <span className="text-amber-600 font-medium">{text} ({days} days)</span>;
+  if (days <= 90) return <span className="text-amber-700 font-medium">{text} ({days} days)</span>;
   return <span>{text}</span>;
 }
 
@@ -28,7 +31,7 @@ export default async function StaffPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Staff</h1>
         <div className="flex flex-wrap justify-end gap-2"><Link href="/staff/import" className="btn-secondary">Import from spreadsheet</Link><Link href="/staff/new" className="btn">Add staff member</Link></div>
       </div>
@@ -59,12 +62,12 @@ export default async function StaffPage() {
               });
               return (
                 <tr key={s.id} className={`border-t ${s.active ? "" : "opacity-50"}`}>
-                  <td className="p-3"><Link className="underline" href={`/staff/${s.id}`}>{s.first_name} {s.last_name}</Link>{s.role !== "officer" && <span className="ml-2 text-xs bg-slate-100 rounded px-1">{s.role}</span>}</td>
+                  <td className="px-3 py-2"><span className="flex items-center gap-2.5"><Avatar p={s} /><Link className="underline font-medium whitespace-nowrap" href={`/staff/${s.id}`}>{s.first_name} {s.last_name}</Link>{s.role !== "officer" && <span className="pill">{s.role}</span>}</span></td>
                   <td className="p-3">{positions || "—"}</td>
-                  <td className="p-3">{s.phone ?? "—"}</td>
+                  <td className="p-3 whitespace-nowrap">{s.phone ?? "—"}</td>
                   <td className="p-3">{expiryBadge(latest)}</td>
-                  <td className="p-3"><Link href={`/staff/${s.id}`} className={prof.done === prof.total ? "text-green-700" : "text-amber-700"}>{prof.done}/{prof.total}</Link></td>
-                  <td className="p-3">{STATUS_LABEL[status]}</td>
+                  <td className="p-3"><Link href={`/staff/${s.id}`} className="flex items-center gap-2 text-slate-600"><span aria-hidden className="h-1.5 w-14 rounded-full bg-slate-200"><span className={`block h-full rounded-full ${prof.done === prof.total ? "bg-green-600" : "bg-slate-500"}`} style={{ width: `${(prof.done / prof.total) * 100}%` }} /></span>{prof.done}/{prof.total}</Link></td>
+                  <td className="p-3"><span className={`pill ${STATUS_PILL[status]}`}>{STATUS_LABEL[status]}</span></td>
                 </tr>
               );
             })}
