@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { loadReportPeople, REPORT_FIELDS } from "@/lib/staffReport";
@@ -45,9 +44,8 @@ export default async function StaffReportPage({ searchParams }: { searchParams: 
 
   return (
     <div className="space-y-4">
-      <Link href="/staff" className="text-sm underline">← Staff</Link>
       <div>
-        <h1 className="text-2xl font-semibold">Staff information report</h1>
+        <h1 className="text-2xl font-semibold">Staff details for clients</h1>
         <p className="text-sm text-slate-600 max-w-3xl">For when a client asks for details of the staff working for them. Choose the people, tick the details the client needs, then download.</p>
       </div>
 

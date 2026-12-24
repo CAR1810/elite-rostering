@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-type IconName = "home" | "rota" | "calendar" | "clock" | "money" | "people" | "send" | "building" | "log" | "chat" | "user" | "key" | "menu" | "briefcase" | "out" | "x" | "help" | "flag";
+type IconName = "home" | "rota" | "calendar" | "clock" | "money" | "people" | "send" | "building" | "log" | "chat" | "user" | "key" | "menu" | "briefcase" | "out" | "x" | "help" | "flag" | "report";
 
 const PATHS: Record<IconName, string> = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
@@ -24,6 +24,7 @@ const PATHS: Record<IconName, string> = {
   out: "M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5m5 5H3",
   x: "M6 6l12 12M18 6 6 18",
   help: "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
+  report: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6",
   flag: "M4 21V4m0 0h12l-2 4 2 4H4",
 };
 
@@ -131,6 +132,9 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
       { href: "/staff", label: "Staff", icon: "people" },
       { href: "/rollout", label: "Rollout", icon: "flag" },
       { href: "/clients", label: "Clients", icon: "building" },
+    ] },
+    { title: "Reports", items: [
+      { href: "/staff/report", label: "Staff details for clients", icon: "report" },
     ] },
     { title: "Money", items: [
       { href: "/timesheets", label: "Timesheets", icon: "clock" },
