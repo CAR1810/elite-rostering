@@ -24,6 +24,7 @@ export default function ClockButton({ shiftId, profileId, siteName, action }: { 
   const streamRef = useRef<MediaStream | null>(null);
   const [step, setStep] = useState<"idle" | "locating" | "camera" | "saving" | "queued" | "done">("idle");
   const [pos, setPos] = useState<Pos | null>(null);
+  const [ready, setReady] = useState(false); // the camera picture is showing
   const [error, setError] = useState("");
   const label = action === "in" ? "Clock in" : "Clock out";
 
@@ -38,17 +39,25 @@ export default function ClockButton({ shiftId, profileId, siteName, action }: { 
     return () => window.removeEventListener(QUEUE_EVENT, checkQueue);
   }, [checkQueue]);
 
+  // Attach the camera only once the video box is on the page, otherwise it stays black and the photo is empty
+  useEffect(() => {
+    const video = videoRef.current;
+    if (step !== "camera" || !video) return;
+    video.srcObject = streamRef.current;
+    video.play().catch(() => {});
+  }, [step]);
+
   const stop = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; };
 
   async function start() {
     setError("");
+    setReady(false);
     try {
       setStep("locating");
       setPos(await getPosition());
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 } }, audio: false });
       streamRef.current = stream;
       setStep("camera");
-      setTimeout(() => { if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play(); } }, 0);
     } catch (e) {
       stop();
       setStep("idle");
@@ -77,7 +86,8 @@ export default function ClockButton({ shiftId, profileId, siteName, action }: { 
       ctx.fillStyle = "#fff";
       ctx.font = `600 ${fs}px sans-serif`;
       lines.forEach((t, i) => ctx.fillText(t, fs * 0.6, h - fs * 4.4 + fs * 1.25 * (i + 1)));
-      const blob: Blob = await new Promise((r) => canvas.toBlob((b) => r(b!), "image/jpeg", 0.8));
+      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.8));
+      if (!blob?.size) throw new Error("The camera didn't take a photo. Try again.");
 
       const record = {
         id: `${shiftId}-${action}-${now.getTime()}`, shiftId, profileId, action, siteName,
@@ -116,9 +126,9 @@ export default function ClockButton({ shiftId, profileId, siteName, action }: { 
     <div className="space-y-2">
       {step === "camera" || step === "saving" ? (
         <div className="space-y-2">
-          <video ref={videoRef} playsInline muted className="w-full rounded-lg bg-black" />
+          <video ref={videoRef} autoPlay playsInline muted onPlaying={() => setReady(true)} className="w-full rounded-lg bg-black" />
           <div className="flex gap-2">
-            <button onClick={snap} disabled={step === "saving"} className="btn-accent grow">{step === "saving" ? "Saving..." : `Take photo and ${label.toLowerCase()}`}</button>
+            <button onClick={snap} disabled={step === "saving" || !ready} className="btn-accent grow">{step === "saving" ? "Saving..." : !ready ? "Starting camera..." : `Take photo and ${label.toLowerCase()}`}</button>
             <button onClick={() => { stop(); setStep("idle"); }} className="btn-secondary">Cancel</button>
           </div>
         </div>
