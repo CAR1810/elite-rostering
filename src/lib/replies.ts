@@ -19,3 +19,7 @@ export function replyOf(a: App): { text: string; cls: string } | null {
   if (a.response === "pending") return { text: "Awaiting reply", cls: "text-blue-700" };
   return { text: "Accepted", cls: "text-green-700" };
 }
+
+/** Booked and still coming: hasn't declined or asked to be released. */
+export const isStaying = (a: { status: string; response?: string | null; release_requested_at?: string | null }) =>
+  a.status === "confirmed" && a.response !== "declined" && !a.release_requested_at;

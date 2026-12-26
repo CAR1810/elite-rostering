@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -99,6 +100,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
               : "Set both rates to see the margin"}
           </span>
         </form>
+        <p className="pt-2"><Link href={`/shifts/${id}/copy`} className="btn-secondary">Copy to other dates</Link></p>
         {s.status !== "cancelled" && (
           <form action={cancelShift.bind(null, id)}><button className="text-sm text-red-600 underline">Cancel this shift</button></form>
         )}

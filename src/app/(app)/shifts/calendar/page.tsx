@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ShiftStaff, StaffLegend, needsAction } from "@/components/ShiftStaff";
-import { addDays, fmtTime, londonDate, londonToUtc, weekStart } from "@/lib/time";
+import { addDays, fmtDay, fmtTime, londonDate, londonToUtc, weekStart } from "@/lib/time";
 
 const DOT: Record<string, string> = { open: "bg-amber-400", filled: "bg-green-500", cancelled: "bg-slate-300" };
 const CARD: Record<string, string> = { open: "border-amber-300 bg-amber-50", filled: "border-slate-200 bg-white", cancelled: "border-slate-200 bg-slate-100 line-through opacity-60" };
@@ -85,7 +85,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 {list.slice(0, 6).map((s: any) => {
                   const filled = s.shift_applications.filter((a: { status: string; response: string }) => a.status === "confirmed" && a.response !== "declined").length;
                   return (
-                    <Link key={s.id} href={`/shifts/${s.id}`} className={`block rounded-md border p-1.5 leading-snug transition-colors hover:border-slate-400 ${CARD[s.status]}`}>
+                    <div key={s.id}>
+                    <Link href={`/shifts/${s.id}`} className={`block rounded-md border p-1.5 leading-snug transition-colors hover:border-slate-400 ${CARD[s.status]}`}>
                       {needsAction(s.shift_applications) && <div className="mb-0.5 rounded bg-red-600 px-1 text-[11px] font-semibold text-white">Needs action</div>}
                       {s.event_name && <div className="truncate font-medium text-slate-700">{s.event_name}</div>}
                       <div className="flex items-center gap-1 font-semibold tabular-nums">
@@ -97,6 +98,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                       <div>{filled}/{s.officers_needed} filled</div>
                       <ShiftStaff apps={s.shift_applications} compact />
                     </Link>
+                    {s.status !== "cancelled" && (
+                      <Link href={`/shifts/${s.id}/copy`} aria-label={`Copy ${s.positions?.name} at ${s.sites?.name}, ${fmtDay(s.starts_at)} ${fmtTime(s.starts_at)}, to other dates`}
+                        className="block py-1 text-center text-[11px] font-medium text-slate-600 underline hover:text-slate-900">Copy to other dates</Link>
+                    )}
+                    </div>
                   );
                 })}
                 {list.length > 6 && (
