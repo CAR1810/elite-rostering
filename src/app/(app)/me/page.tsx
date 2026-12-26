@@ -5,6 +5,7 @@ import Link from "next/link";
 import { addDays, fmtDay, fmtTime, hoursBetween, londonDate } from "@/lib/time";
 import { loadTimesheet } from "@/lib/timesheets";
 import PushSetup from "@/components/PushSetup";
+import { Icon } from "@/components/AppNav";
 import ClockButton from "@/components/ClockButton";
 import ShiftCard, { Row, SHIFT_SELECT, mapsUrl } from "./ShiftCard";
 import { clearUnavailable, confirmAttendance, requestRelease, respondToShift, setUnavailable } from "./actions";
@@ -34,11 +35,11 @@ function ReleaseForm({ shiftId }: { shiftId: string }) {
 /** The 2-hour "Are you still attending, on time?" question on the next-shift card. */
 function AttendanceCheck({ shiftId, startsAt }: { shiftId: string; startsAt: string }) {
   return (
-    <div id="check" className="rounded-xl bg-blue-500/20 border border-blue-300/40 p-3 space-y-3 scroll-mt-4">
+    <div id="check" className="rounded-xl bg-white/10 p-4 space-y-3 scroll-mt-4">
       <p className="font-semibold">Are you still attending, and will you be on time for {fmtTime(startsAt)}?</p>
       <form action={confirmAttendance.bind(null, shiftId)}>
         <input type="hidden" name="reply" value="yes" />
-        <button className="btn w-full !bg-green-600 hover:!bg-green-700">Yes, I&apos;ll be there on time</button>
+        <button className="btn-secondary w-full py-3 border-white">Yes, I&apos;ll be there on time</button>
       </form>
       <details className="text-sm">
         <summary className="cursor-pointer underline">Yes, but I&apos;m running late</summary>
@@ -142,7 +143,7 @@ export default async function MyPage() {
 
       {toReply.length > 0 && (
         <section className="space-y-3">
-          <h2 className="flex items-center gap-2 font-semibold"><span className="w-2 h-2 rounded-full bg-blue-600" /> Needs your reply</h2>
+          <h2 className="flex items-center gap-2 font-semibold">Needs your reply <span className="pill bg-blue-100 text-blue-800">{toReply.length}</span></h2>
           {toReply.map((s: Row) => (
             <ShiftCard key={s.id} s={s}>
               <div className="rounded-lg bg-blue-50 px-3 py-2 text-blue-900 font-medium">The office has booked you on this shift. Please accept or decline.</div>
@@ -156,24 +157,26 @@ export default async function MyPage() {
       )}
 
       {next ? (
-        <section className="rounded-2xl bg-slate-900 text-white p-5 space-y-4 shadow-lg">
+        <section className="on-dark overflow-hidden rounded-2xl bg-slate-900 text-white">
+          <div className="tape" />
+          <div className="p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <span className={`text-xs font-semibold uppercase tracking-wider px-2 py-1 rounded-full ${onShift ? "bg-green-500 text-white" : "bg-white/15"}`}>{onShift ? "On shift now" : "Your next shift"}</span>
+            <span className={`text-sm font-medium ${onShift ? "text-hivis" : "text-white"}`}>{onShift ? "On shift now" : "Your next shift"}</span>
             <span className="text-sm text-slate-300">{fmtDay(next.starts_at)}</span>
           </div>
           <div>
-            <div className="text-4xl font-bold tracking-tight">{fmtTime(next.starts_at)}<span className="text-slate-400 font-normal"> – {fmtTime(next.ends_at)}</span></div>
+            <div className="text-5xl font-medium tracking-tight tabular-nums">{fmtTime(next.starts_at)}<span className="text-slate-400"> – {fmtTime(next.ends_at)}</span></div>
             <div className="mt-1 text-lg font-medium">{next.sites?.name}</div>
             <div className="text-sm text-slate-300">{next.positions?.name} · {hoursBetween(next.starts_at, next.ends_at).toFixed(1)} hours{next.hourly_rate ? ` · £${Number(next.hourly_rate).toFixed(2)}/hr` : ""}</div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
             <a href={mapsUrl(next)} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-white/10 hover:bg-white/15 px-3 py-2">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">Address · tap for directions</div>
+              <div className="text-xs text-slate-400">Address, tap for directions</div>
               <div>{next.sites?.address}, {next.sites?.postcode}</div>
             </a>
             {next.uniform && (
               <div className="rounded-xl bg-white/10 px-3 py-2">
-                <div className="text-[11px] uppercase tracking-wider text-slate-400">Uniform</div>
+                <div className="text-xs text-slate-400">Uniform</div>
                 <div>{next.uniform}</div>
               </div>
             )}
@@ -187,7 +190,7 @@ export default async function MyPage() {
           {askCheck && <AttendanceCheck shiftId={next.id} startsAt={next.starts_at} />}
           {!onShift && next.app.attendance_reply === "yes" && <p className="text-sm text-green-300">✓ You&apos;ve told the office you&apos;ll be there on time.</p>}
           {!onShift && next.app.attendance_reply === "late" && <p className="text-sm text-amber-300">You&apos;ve told the office you&apos;ll be about {next.app.attendance_late_mins} minutes late.</p>}
-          <div className="[&_.btn]:py-4 [&_.btn]:text-lg [&_.btn]:rounded-xl [&_.btn-secondary]:text-slate-900">
+          <div className="[&_.btn-accent]:py-4 [&_.btn-accent]:text-lg [&_.btn-accent]:rounded-xl">
             {next.app.release_requested_at ? (
               <div className="rounded-xl bg-amber-400/20 text-amber-200 px-3 py-2 text-sm font-medium">You&apos;ve asked to be released ({RELEASE_LABEL[next.app.release_reason]}). Waiting for the office to reply.</div>
             ) : canClock(next) && !nextAtt?.clock_in_at && nowMs <= Date.parse(next.ends_at) ? (
@@ -204,17 +207,18 @@ export default async function MyPage() {
             )}
           </div>
           {!next.app.release_requested_at && !nextAtt?.clock_in_at && !askCheck && <ReleaseForm shiftId={next.id} />}
+          </div>
         </section>
       ) : (
         <section className="card text-center py-8 space-y-1">
-          <div className="text-3xl">🗓️</div>
+          <Icon name="calendar" className="w-7 h-7 mx-auto mb-2 text-slate-400" />
           <p className="font-medium">No shifts booked</p>
           <p className="text-sm text-slate-500">Have a look at the work on offer below.</p>
         </section>
       )}
 
-      <Link href="/me/shifts" className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 hover:bg-slate-50">
-        <span className={`grid place-items-center w-12 h-12 rounded-xl text-xl font-bold ${available.length ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-500"}`}>{available.length}</span>
+      <Link href="/me/shifts" className="flex items-center gap-4 card p-4 hover:bg-slate-50">
+        <span className={`grid place-items-center w-12 h-12 rounded-xl text-xl font-medium tabular-nums ${available.length ? "bg-hivis text-slate-900" : "bg-slate-100 text-slate-500"}`}>{available.length}</span>
         <span className="grow">
           <span className="block font-semibold">{available.length === 1 ? "Shift available" : "Shifts available"}</span>
           <span className="block text-sm text-slate-500">{available.length ? `Next: ${fmtDay(available[0].starts_at)} at ${available[0].sites?.name}${applied ? ` · applied for ${applied}` : ""}` : "We'll notify you when one comes up"}</span>
@@ -237,8 +241,8 @@ export default async function MyPage() {
       <section className="card space-y-3">
         <h2 className="font-semibold">My earnings</h2>
         {earnings.map((e) => (
-          <div key={e.label} className="border rounded-lg p-3 text-sm space-y-1">
-            <div className="flex justify-between"><b>{e.label}</b><span className="text-green-700 font-semibold">£{e.approvedPay.toFixed(2)}</span></div>
+          <div key={e.label} className="border-t pt-3 text-sm space-y-1">
+            <div className="flex justify-between"><b>{e.label}</b><span className="text-lg font-medium tabular-nums">£{e.approvedPay.toFixed(2)}</span></div>
             <div className="text-slate-600">Approved: {e.approved.length} shifts, {e.approvedHours.toFixed(2)} hours</div>
             {e.waitingCount > 0 && <div className="text-amber-700">Waiting for approval: {e.waitingCount} shifts, about £{e.waitingPay.toFixed(2)}</div>}
             {e.upcomingCount > 0 && <div className="text-slate-600">Still to work: {e.upcomingCount} shifts, about £{e.upcomingPay.toFixed(2)}</div>}

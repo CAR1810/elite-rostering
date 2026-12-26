@@ -5,7 +5,7 @@ import { ShiftStaff, StaffLegend, needsAction } from "@/components/ShiftStaff";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc, weekStart } from "@/lib/time";
 
 const DOT: Record<string, string> = { open: "bg-amber-400", filled: "bg-green-500", cancelled: "bg-slate-300" };
-const CARD: Record<string, string> = { open: "border-amber-300 bg-amber-50", filled: "border-green-300 bg-green-50", cancelled: "border-slate-200 bg-slate-100 line-through opacity-60" };
+const CARD: Record<string, string> = { open: "border-amber-300 bg-amber-50", filled: "border-slate-200 bg-white", cancelled: "border-slate-200 bg-slate-100 line-through opacity-60" };
 
 function monthStart(m?: string) {
   const today = londonDate(new Date());
@@ -68,16 +68,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </div>
       <StaffLegend />
       <div className="overflow-x-auto">
-      <div className="grid grid-cols-7 min-w-[56rem] border-l border-t border-slate-200 bg-white rounded-lg overflow-hidden text-xs">
+      <div className="grid grid-cols-7 min-w-[56rem] border-l border-t border-slate-200 bg-white rounded-xl overflow-hidden text-xs">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-          <div key={d} className="border-r border-b border-slate-200 p-2 font-semibold bg-slate-50">{d}</div>
+          <div key={d} className="border-r border-b border-slate-200 p-2 font-medium text-slate-600 bg-slate-50">{d}</div>
         ))}
         {days.map((d) => {
           const list = on(d);
           const inMonth = d >= first && d < next;
           return (
             <div key={d} className={`border-r border-b border-slate-200 p-1 min-h-28 ${inMonth ? "" : "bg-slate-50 text-slate-400"}`}>
-              <Link href={`/shifts?week=${weekStart(d)}`} className={`inline-block mb-1 px-1 rounded ${d === today ? "bg-slate-900 text-white" : ""}`}>
+              <Link href={`/shifts?week=${weekStart(d)}`} className={`inline-block mb-1 px-1.5 py-0.5 rounded-md font-medium tabular-nums ${d === today ? "bg-hivis text-slate-900" : ""}`}>
                 {Number(d.slice(8))}
               </Link>
               <div className="space-y-1">
@@ -86,10 +86,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   const filled = s.shift_applications.filter((a: { status: string; response: string }) => a.status === "confirmed" && a.response !== "declined").length;
                   return (
                     <div key={s.id}>
-                    <Link href={`/shifts/${s.id}`} className={`block rounded border p-1 leading-tight hover:shadow ${CARD[s.status]}`}>
-                      {needsAction(s.shift_applications) && <div className="mb-0.5 rounded bg-red-600 px-1 text-[10px] font-semibold text-white">Needs action</div>}
-                      {s.event_name && <div className="truncate font-medium text-indigo-700">{s.event_name}</div>}
-                      <div className="flex items-center gap-1 font-semibold">
+                    <Link href={`/shifts/${s.id}`} className={`block rounded-md border p-1.5 leading-snug transition-colors hover:border-slate-400 ${CARD[s.status]}`}>
+                      {needsAction(s.shift_applications) && <div className="mb-0.5 rounded bg-red-600 px-1 text-[11px] font-semibold text-white">Needs action</div>}
+                      {s.event_name && <div className="truncate font-medium text-slate-700">{s.event_name}</div>}
+                      <div className="flex items-center gap-1 font-semibold tabular-nums">
                         <span className={`w-2 h-2 shrink-0 rounded-full ${DOT[s.status]}`} />
                         {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}
                       </div>

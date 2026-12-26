@@ -29,10 +29,10 @@ export default async function CopyShiftPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="space-y-4 max-w-2xl">
-      <Link href={`/shifts/${id}`} className="text-sm underline">← Back to shift</Link>
+      <Link href={`/shifts/${id}`} className="block w-fit text-sm underline">← Back to shift</Link>
       <div className="card space-y-1">
         <h1 className="text-xl font-semibold">Copy to other dates</h1>
-        {s.event_name && <p className="text-sm font-medium text-indigo-700">{s.event_name}</p>}
+        {s.event_name && <p className="text-sm font-medium text-slate-700">{s.event_name}</p>}
         <p>{s.positions?.name} · {s.sites?.name}</p>
         <p className="text-sm text-slate-600">{fmtDay(s.starts_at)}, {start}–{fmtTime(s.ends_at)} · {s.officers_needed} staff needed</p>
         <p className="text-sm text-slate-600">The times, role, rates, uniform and notes are copied too.</p>

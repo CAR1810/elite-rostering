@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import AuthShell from "@/components/AuthShell";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -29,21 +30,19 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
-      <div className="w-full max-w-sm bg-white rounded-xl shadow p-6 space-y-4">
-        <h1 className="text-xl font-semibold">Elite Support Services</h1>
-        <form onSubmit={signIn} className="space-y-3">
-          <label className="block text-sm">
+    <AuthShell title="Sign in">
+        <form onSubmit={signIn} className="space-y-4">
+          <label className="block text-sm font-medium text-slate-700">
             Email
             <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
-              className="input mt-1" placeholder="you@example.com" />
+              className="input mt-1 font-normal" placeholder="you@example.com" />
           </label>
-          <label className="block text-sm">
+          <label className="block text-sm font-medium text-slate-700">
             Password
             <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)}
-              className="input mt-1" />
+              className="input mt-1 font-normal" />
           </label>
-          <button type="submit" disabled={busy} className="btn w-full disabled:opacity-50">
+          <button type="submit" disabled={busy} className="btn w-full py-2.5">
             {busy ? "Signing in..." : "Sign in"}
           </button>
           {error && <p className="text-sm text-red-600">{error}</p>}
@@ -57,7 +56,6 @@ export default function LoginPage() {
             new password and sign in.
           </p>
         )}
-      </div>
-    </main>
+    </AuthShell>
   );
 }

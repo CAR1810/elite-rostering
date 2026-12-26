@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDay, fmtTime } from "@/lib/time";
+import Avatar from "@/components/Avatar";
 import AutoRefresh from "@/components/AutoRefresh";
 import { sendNew } from "./actions";
 
@@ -14,6 +15,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     supabase.from("profiles").select("id, first_name, last_name, role").eq("active", true).order("last_name"),
   ]);
   const nameOf = new Map((staff ?? []).map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
+  const personOf = new Map((staff ?? []).map((p) => [p.id, p]));
   const threads = new Map<string, { last: NonNullable<typeof msgs>[number]; unread: number }>();
   for (const m of msgs ?? []) {
     const t = threads.get(m.profile_id) ?? { last: m, unread: 0 };
@@ -28,10 +30,11 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       <h1 className="text-2xl font-semibold">Messages</h1>
       {sent && <p className="card text-sm bg-green-50 border-green-300">Message sent to {sent} staff.</p>}
 
-      <section className="card p-0 divide-y">
+      <section className="card p-0 divide-y overflow-hidden">
         {list.map(([pid, t]) => (
-          <Link key={pid} href={`/messages/${pid}`} className="flex justify-between gap-3 p-3 hover:bg-slate-50 text-sm">
-            <div className="min-w-0">
+          <Link key={pid} href={`/messages/${pid}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50 text-sm transition-colors">
+            <Avatar p={personOf.get(pid) ?? {}} className="w-9 h-9 text-xs" />
+            <div className="min-w-0 grow">
               <div className={t.unread ? "font-semibold" : ""}>{nameOf.get(pid) ?? "Former staff member"}</div>
               <div className="text-slate-600 truncate">{t.last.sender_id === pid ? "" : "You: "}{t.last.body}</div>
             </div>

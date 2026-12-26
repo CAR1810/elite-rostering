@@ -22,7 +22,7 @@ export default async function EditSite({ params, searchParams }: { params: Promi
 
   return (
     <div className="space-y-4">
-      <Link href={`/clients/${id}`} className="text-sm underline">← {site.clients?.name}</Link>
+      <Link href={`/clients/${id}`} className="block w-fit text-sm underline">← {site.clients?.name}</Link>
       <form action={updateSite.bind(null, id, siteId)} className="card space-y-3">
         <h1 className="text-xl font-semibold">Edit site</h1>
         <SiteFields site={site} positions={positions ?? []} />
@@ -37,7 +37,8 @@ export default async function EditSite({ params, searchParams }: { params: Promi
           Changing rates doesn&apos;t change shifts already posted.
         </p>
         {saved && <p className="text-sm text-green-700">Rates saved.</p>}
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-md text-sm">
           <thead className="text-left"><tr><th className="py-1">Role</th><th>Charge to client (£/hr)</th><th>Pay to officer (£/hr)</th><th>Margin</th></tr></thead>
           <tbody>
             {[{ id: "any", name: "Any role" }, ...(positions ?? [])].map((p) => {
@@ -53,6 +54,7 @@ export default async function EditSite({ params, searchParams }: { params: Promi
             })}
           </tbody>
         </table>
+        </div>
         <button className="btn">Save rates</button>
       </form>
     </div>

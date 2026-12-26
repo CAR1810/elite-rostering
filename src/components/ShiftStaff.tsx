@@ -46,10 +46,10 @@ export function ShiftStaff({ apps, compact = false, shiftId }: { apps: BoardApp[
       {rows.map(({ a, t }, i) => {
         const name = a.profiles ? `${a.profiles.first_name} ${a.profiles.last_name}` : "Officer";
         return (
-          <div key={i} className="flex items-center gap-1 min-w-0" title={`${name}: ${t.label}${t.detail ? ` (${t.detail})` : ""}${t.key === "pending" && chasedText(a.chase_count, a.last_chased_at) ? `. ${chasedText(a.chase_count, a.last_chased_at)}` : ""}`}>
-            <span className={`truncate ${t.key === "declined" || t.key === "released" ? "line-through text-slate-500" : "text-slate-800"}`}>{name}</span>
-            <span className={`ml-auto shrink-0 rounded px-1 text-[10px] font-medium leading-4 ${t.pill}`}>
-              {compact ? t.short : `${t.label}${t.detail && t.key === "release" ? `: ${t.detail}` : ""}${t.key === "pending" && a.chase_count ? ` (${a.chase_count}×)` : ""}`}
+          <div key={i} className={`flex items-center gap-x-1 gap-y-0.5 min-w-0 ${compact || t.key === "confirmed" ? "" : "flex-wrap"}`} title={`${name}: ${t.label}${t.detail ? ` (${t.detail})` : ""}${t.key === "pending" && chasedText(a.chase_count, a.last_chased_at) ? `. ${chasedText(a.chase_count, a.last_chased_at)}` : ""}`}>
+            <span className={`truncate ${compact || t.key === "confirmed" ? "" : "basis-full"} ${t.key === "declined" || t.key === "released" ? "line-through text-slate-500" : "text-slate-800"}`}>{name}</span>
+            <span className={`${compact || t.key === "confirmed" ? "ml-auto" : ""} rounded px-1 text-[11px] font-medium leading-4 ${t.pill}`}>
+              {compact || t.key === "confirmed" ? t.short : `${t.label}${t.detail && t.key === "release" ? `: ${t.detail}` : ""}${t.key === "pending" && a.chase_count ? ` (${a.chase_count}×)` : ""}`}
             </span>
             {shiftId && t.key === "pending" && a.profile_id && <RemindButton shiftId={shiftId} profileId={a.profile_id} small />}
           </div>
@@ -69,7 +69,7 @@ export function StaffLegend() {
     <div className="flex flex-wrap gap-3 text-xs text-slate-600">
       {ORDER.map((k) => (
         <span key={k} className="flex items-center gap-1">
-          <span className={`rounded px-1 text-[10px] font-medium leading-4 ${TAGS[k].pill}`}>{TAGS[k].short}</span> {TAGS[k].label}
+          <span className={`rounded px-1 text-[11px] font-medium leading-4 ${TAGS[k].pill}`}>{TAGS[k].short}</span> {TAGS[k].label}
         </span>
       ))}
     </div>

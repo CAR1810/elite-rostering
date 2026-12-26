@@ -76,7 +76,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
   return (
     <div className="space-y-6">
       <div className="card space-y-1">
-        {s.event_name && <div className="text-sm font-medium text-indigo-700">{s.event_name}</div>}
+        {s.event_name && <div className="text-sm font-medium text-slate-700">{s.event_name}</div>}
         <h1 className="text-xl font-semibold">{s.positions?.name} · {s.sites?.name}</h1>
         <p>{fmtDay(s.starts_at)}, {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} ({hoursBetween(s.starts_at, s.ends_at).toFixed(2)} hours)</p>
         <p className="text-sm text-slate-600">{s.sites?.address}, {s.sites?.postcode}</p>

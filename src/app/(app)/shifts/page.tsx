@@ -10,7 +10,7 @@ import { ShiftStaff, StaffLegend, needsAction } from "@/components/ShiftStaff";
 
 const STATUS_STYLE: Record<string, string> = {
   open: "border-amber-300 bg-amber-50",
-  filled: "border-green-300 bg-green-50",
+  filled: "border-slate-200 bg-white",
   cancelled: "border-slate-200 bg-slate-100 line-through opacity-60",
 };
 
@@ -33,6 +33,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const byDay = (d: string) => (shifts ?? []).filter((s: any) => londonDate(s.starts_at) === d);
+  const today = londonDate(new Date());
   const open = (shifts ?? []).filter((s) => s.status === "open").length;
 
   return (
@@ -53,21 +54,22 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
 
       <div className="grid md:grid-cols-7 gap-2">
         {days.map((d) => (
-          <div key={d} className="space-y-2">
-            <div className="text-sm font-semibold">{fmtDay(d)}</div>
+          <div key={d} className="min-w-0 space-y-2">
+            <div className={`rounded-lg px-2 py-1 text-sm font-medium ${d === today ? "bg-hivis" : "text-slate-600"}`}>{fmtDay(d)}{d === today && <span className="md:hidden"> · Today</span>}</div>
+            {byDay(d).length === 0 && <p className="px-2 text-xs text-slate-500">No shifts</p>}
             {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
             {byDay(d).map((s: any) => {
               const confirmed = s.shift_applications.filter((a: { status: string; response: string }) => a.status === "confirmed" && a.response !== "declined");
               const applied = s.shift_applications.filter((a: { status: string }) => a.status === "applied").length;
               return (
-                <div key={s.id} className={`rounded-lg border p-2 text-xs ${STATUS_STYLE[s.status]}`}>
+                <div key={s.id} className={`rounded-lg border p-2.5 text-[13px] leading-snug md:text-xs md:leading-snug ${STATUS_STYLE[s.status]}`}>
                   <Link href={`/shifts/${s.id}`} className="block">
-                  {needsAction(s.shift_applications) && <div className="mb-1 rounded bg-red-600 px-1 text-[10px] font-semibold text-white">Needs action</div>}
-                  {s.event_name && <div className="font-medium text-indigo-700 truncate">{s.event_name}</div>}
-                  <div className="font-semibold">{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}</div>
-                  <div>{s.sites?.name}</div>
+                  {needsAction(s.shift_applications) && <div className="mb-1 rounded bg-red-600 px-1.5 py-0.5 text-[11px] leading-tight font-medium text-white w-fit">Needs action</div>}
+                  {s.event_name && <div className="font-medium text-slate-700 truncate">{s.event_name}</div>}
+                  <div className="flex flex-wrap items-center justify-between gap-x-1 text-sm font-semibold tabular-nums"><span>{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}</span>{s.status !== "cancelled" && <span title={`${confirmed.length} of ${s.officers_needed} filled`} className={`rounded px-1 text-[11px] leading-4 font-medium ${confirmed.length >= s.officers_needed ? "bg-green-100 text-green-800" : "bg-amber-200 text-amber-950"}`}>{confirmed.length}/{s.officers_needed}</span>}</div>
+                  <div className="font-medium">{s.sites?.name}</div>
                   <div className="text-slate-600">{s.positions?.name}</div>
-                  <div className="mt-1">{confirmed.length}/{s.officers_needed} filled{applied ? ` · ${applied} applied` : ""}</div>
+                  {applied > 0 && <div className="mt-1 text-amber-900">{applied} applied</div>}
                   </Link>
                   <ShiftStaff apps={s.shift_applications} shiftId={s.status !== "cancelled" && Date.parse(s.starts_at) > Date.now() ? s.id : undefined} />
                 </div>
@@ -80,7 +82,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
       <form action={createShifts} className="card space-y-3">
         <h2 className="font-semibold">Post a shift</h2>
         <input type="hidden" name="week" value={week} />
-        <div className="grid sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
           <ClientSitePicker sites={sites ?? []} />
           <div className="sm:col-span-2"><label className="label">Event name (optional, e.g. Summer Festival)</label><input name="event_name" className="input" /></div>
           <div><label className="label">Date</label><input name="date" type="date" required defaultValue={week} className="input" /></div>

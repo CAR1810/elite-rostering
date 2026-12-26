@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import AuthShell from "@/components/AuthShell";
 import { createClient } from "@/lib/supabase/client";
 import type { EmailOtpType } from "@supabase/supabase-js";
 
@@ -25,20 +26,17 @@ export default function ConfirmSignIn() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-6">
-      <div className="card max-w-sm w-full text-center space-y-4">
-        <h1 className="text-lg font-semibold">Elite Support Services</h1>
+    <AuthShell title="Sign in">
         {state === "failed" ? (
           <>
             <p>This link has expired or has already been used. Please ask for a new one.</p>
-            <a href="/login" className="btn inline-block">Get a new link</a>
+            <a href="/login" className="btn">Get a new link</a>
           </>
         ) : (
-          <button onClick={signIn} disabled={state === "working"} className="btn w-full">
+          <button onClick={signIn} disabled={state === "working"} className="btn w-full py-2.5">
             {state === "working" ? "Signing you in..." : "Tap to sign in"}
           </button>
         )}
-      </div>
-    </main>
+    </AuthShell>
   );
 }

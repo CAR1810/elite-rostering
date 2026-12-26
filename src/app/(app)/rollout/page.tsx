@@ -84,7 +84,7 @@ export default async function RolloutPage({ searchParams }: { searchParams: Prom
 
       <div className="flex flex-wrap gap-2 text-sm">
         {tabs.map(([k, label]) => (
-          <Link key={k} href={`/rollout?show=${k}`} className={`px-3 py-1.5 rounded ${show === k ? "bg-slate-900 text-white" : "bg-slate-100"}`}>{label}</Link>
+          <Link key={k} href={`/rollout?show=${k}`} className={`tab ${show === k ? "tab-on" : ""}`}>{label}</Link>
         ))}
       </div>
 

@@ -20,7 +20,7 @@ export default async function Thread({ params }: { params: Promise<{ profileId: 
   return (
     <div className="space-y-4 max-w-2xl">
       <AutoRefresh />
-      <Link href="/messages" className="text-sm underline">← All messages</Link>
+      <Link href="/messages" className="block w-fit text-sm underline">← All messages</Link>
       <div className="flex items-baseline justify-between">
         <h1 className="text-xl font-semibold"><Link href={`/staff/${person.id}`} className="underline">{person.first_name} {person.last_name}</Link></h1>
         {person.phone && <a href={`tel:${person.phone}`} className="text-sm underline">{person.phone}</a>}
