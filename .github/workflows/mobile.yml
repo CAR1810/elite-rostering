@@ -59,7 +59,7 @@ jobs:
       - name: Use the newest Xcode
         run: |
           ls -d /Applications/Xcode*.app
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)"
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | grep -vi 'beta\|candidate' | sort -V | tail -1)"
           xcodebuild -version
       - name: Build
         run: |
@@ -68,7 +68,8 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: Open it and take a picture
         run: |
-          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')][-1])")
+          # Not a folding one: those have two screens, and the picture command refuses to choose
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,re,sys; print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if re.fullmatch(r'iPhone \d+( Pro)?', d['name'])][-1])")
           xcrun simctl bootstatus "$id" -b
           xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$id" com.example.eliterota
