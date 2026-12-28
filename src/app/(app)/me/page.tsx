@@ -222,6 +222,11 @@ export default async function MyPage() {
         </section>
       )}
 
+      <Link href="/me/incidents" className="card flex items-center gap-3 text-sm hover:bg-slate-50">
+        <span className="grow"><b>Report an incident</b><span className="block text-slate-500">Tell the office about something that happened on site</span></span>
+        <span className="text-slate-400 text-xl">›</span>
+      </Link>
+
       <Link href="/me/shifts" className="flex items-center gap-4 card p-4 hover:bg-slate-50">
         <span className={`grid place-items-center w-12 h-12 rounded-xl text-xl font-medium tabular-nums ${available.length ? "bg-hivis text-slate-900" : "bg-slate-100 text-slate-500"}`}>{available.length}</span>
         <span className="grow">

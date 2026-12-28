@@ -125,6 +125,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
       { href: "/clients", label: "Clients", icon: "building" },
     ] },
     { title: "Reports", items: [
+      { href: "/incidents", label: "Incidents", icon: "flag" },
       { href: "/staff/report", label: "Staff details for clients", icon: "report" },
     ] },
     { title: "Money", items: [
