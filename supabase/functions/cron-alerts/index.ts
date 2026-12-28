@@ -21,6 +21,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import postgres from "npm:postgres@3";
 import webpush from "npm:web-push@3";
+import { isNative, sendNative } from "../_shared/nativePush.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { clientEmail, type ClientEmailRow } from "./clientEmail.ts";
 
@@ -35,17 +36,24 @@ async function once(key: string) {
   return r.length > 0;
 }
 
+const appleTokens = {
+  get: async () => (await sql`select value from private.settings where key = 'apns_token'`)[0]?.value as string | undefined,
+  set: (v: string) => sql`insert into private.settings (key, value) values ('apns_token', ${v}) on conflict (key) do update set value = excluded.value`,
+};
+
 async function push(profileIds: string[], title: string, body: string, url: string, extra: Record<string, unknown> = {}) {
   if (!profileIds.length) return 0;
   const subs = await sql`select id, endpoint, p256dh, auth from public.push_subscriptions where profile_id = any(${profileIds}::uuid[])`;
   let sent = 0;
   await Promise.all(subs.map(async (s) => {
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+      if (isNative(s.endpoint)) await sendNative(s.endpoint, { title, body, url, ...extra }, 1800, (k) => Deno.env.get(k), appleTokens);
+      else await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         JSON.stringify({ title, body, url, ...extra }), { TTL: 1800, urgency: "high" });
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
+      console.error(`push: ${e}`);
       if (code === 404 || code === 410) await sql`delete from public.push_subscriptions where id = ${s.id}`;
     }
   }));
@@ -202,7 +210,7 @@ Deno.serve(async (req) => {
       }
     } else if (r.overdue) {
       if (await once(`callmissed:${key}`)) {
-        await push(managers, "URGENT: missed check call", `${who} at ${r.site} hasn't made their ${time(r.due_at)} check call.${r.phone ? ` Call ${r.phone}.` : ""}`, `/shifts/${r.shift_id}`);
+        await push(managers, "URGENT: missed check call", `${who} at ${r.site} hasn't made their ${time(r.due_at)} check call.${r.phone ? ` Call ${r.phone}.` : ""}`, `/shifts/${r.shift_id}`, { urgent: true });
         await push([r.profile_id], "Check call overdue", `Your ${time(r.due_at)} check call is overdue and the office has been alerted. Tap I'm safe, or phone them.`, "/me#check-call", action);
         log.push(`callmissed ${r.profile_id}`);
       }

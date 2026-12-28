@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { PushNotifications } from "@capacitor/push-notifications";
 import AuthShell from "@/components/AuthShell";
+import { isStoreApp } from "@/lib/nativeApp";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -11,9 +14,12 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [showHelp, setShowHelp] = useState(false);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("error") === "no-access") {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("error") === "no-access") {
       setError("That login isn't linked to an active staff record. Please contact the office.");
     }
+    // Signed out of the store app: this phone stops getting that person's alerts
+    if (query.has("signed-out") && isStoreApp()) PushNotifications.unregister().catch(() => {});
   }, []);
 
   async function signIn(e: React.FormEvent) {
@@ -56,6 +62,7 @@ export default function LoginPage() {
             new password and sign in.
           </p>
         )}
+        <p><Link href="/privacy" className="text-sm underline text-slate-600">Privacy</Link></p>
     </AuthShell>
   );
 }

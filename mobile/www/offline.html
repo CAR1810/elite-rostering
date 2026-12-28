@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Can't connect</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 16px; padding: 24px; box-sizing: border-box;
+    background: #11151e; color: #fff; font: 17px/1.5 system-ui, sans-serif; }
+  h1 { font-size: 24px; margin: 0; }
+  p { margin: 0; max-width: 32ch; }
+  a { display: block; text-align: center; padding: 14px; border-radius: 12px; font-weight: 600; text-decoration: none; color: #fff; border: 1px solid #5b6474; }
+  a.main { background: #d9f22b; color: #11151e; border: 0; }
+</style>
+</head>
+<body>
+  <h1>Can't connect</h1>
+  <p>Check your signal or Wi-Fi. This page keeps trying by itself.</p>
+  <p>If you're in danger, don't wait for the app. Call 999.</p>
+  <a class="main" id="retry" href="https://elite-rostering.vercel.app/">Try again</a>
+  <a href="tel:999">Call 999</a>
+  <script>
+    setInterval(function () { if (navigator.onLine) location.replace(document.getElementById("retry").href); }, 5000);
+  </script>
+</body>
+</html>

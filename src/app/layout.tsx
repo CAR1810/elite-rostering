@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Elite Rota", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#11151e", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#11151e", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PushNotifications } from "@capacitor/push-notifications";
+import { isStoreApp, registerDevice } from "@/lib/nativeApp";
 import { createClient } from "@/lib/supabase/client";
 
-type State = "checking" | "ios-install" | "unsupported" | "ask" | "denied" | "on";
+type State = "checking" | "ios-install" | "unsupported" | "ask" | "denied" | "failed" | "on";
 
 function toUint8(base64: string) {
   const pad = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -16,6 +18,15 @@ export default function PushSetup({ profileId, vapidKey }: { profileId: string; 
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (isStoreApp()) {
+      PushNotifications.checkPermissions()
+        .then((p) => {
+          if (p.receive !== "granted") return setState(p.receive === "denied" ? "denied" : "ask");
+          return registerDevice().then(() => setState("on"));
+        })
+        .catch(() => setState("failed"));
+      return;
+    }
     const ua = navigator.userAgent;
     const isIOS = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Mac") && "ontouchend" in document);
     const standalone =
@@ -33,6 +44,16 @@ export default function PushSetup({ profileId, vapidKey }: { profileId: string; 
   async function enable() {
     setBusy(true);
     try {
+      if (isStoreApp()) {
+        try {
+          if ((await PushNotifications.requestPermissions()).receive !== "granted") return setState("denied");
+          await registerDevice();
+          setState("on");
+        } catch {
+          setState("failed");
+        }
+        return;
+      }
       const permission = await Notification.requestPermission();
       if (permission !== "granted") return setState("denied");
       const reg = await navigator.serviceWorker.ready;
@@ -65,9 +86,9 @@ export default function PushSetup({ profileId, vapidKey }: { profileId: string; 
       )}
       {state === "unsupported" && <p className="text-sm">This browser can&apos;t receive notifications. On Android use Chrome; on iPhone use Safari and add the app to your home screen.</p>}
       {state === "denied" && <p className="text-sm">Notifications are blocked. Turn them on for Elite Rota in your phone&apos;s Settings, then reopen the app.</p>}
-      {state === "ask" && (
+      {(state === "ask" || state === "failed") && (
         <>
-          <p className="text-sm">Get a notification as soon as a shift is available for you.</p>
+          <p className="text-sm">{state === "failed" ? "Notifications couldn't be turned on, so you won't get alerts on this phone. Check your signal and try again." : "Get a notification as soon as a shift is available for you."}</p>
           <button onClick={enable} disabled={busy} className="btn">{busy ? "Turning on..." : "Turn on notifications"}</button>
         </>
       )}
