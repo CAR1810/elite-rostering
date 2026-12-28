@@ -1,6 +1,7 @@
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { coversYears, findGaps, identityDone } from "@/lib/vetting";
+import AddressCoverage from "@/components/AddressCoverage";
 import ImageUpload from "@/components/ImageUpload";
 import DocumentUpload from "@/components/DocumentUpload";
 import IdentityFields from "@/components/IdentityFields";
@@ -126,7 +127,8 @@ export default async function MyProfile() {
       </Step>
 
       <Step n={3} title="Addresses for the last 5 years" done={steps[2].done}>
-        <p className="text-sm text-slate-600">Start with where you live now, then every previous address going back 5 years.</p>
+        <p className="text-sm text-slate-600">Start with where you live now, then every previous address going back 5 years. Add as many as you need.</p>
+        <AddressCoverage addresses={addresses ?? []} />
         <ul className="text-sm space-y-1">
           {(addresses ?? []).map((a) => (
             <li key={a.id} className="flex justify-between gap-2">

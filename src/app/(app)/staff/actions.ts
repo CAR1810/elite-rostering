@@ -133,6 +133,13 @@ export async function addAddress(id: string, form: FormData) {
   revalidatePath(`/staff/${id}`);
 }
 
+export async function deleteAddress(staffId: string, addressId: string) {
+  await requireManager();
+  const supabase = await createClient();
+  await fail((await supabase.from("address_history").delete().eq("id", addressId).eq("profile_id", staffId)).error);
+  revalidatePath(`/staff/${staffId}`);
+}
+
 export async function addHistory(id: string, form: FormData) {
   await requireManager();
   const supabase = await createClient();

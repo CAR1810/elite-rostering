@@ -2,18 +2,19 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { checklist, findGaps, identityDone, profileSteps } from "@/lib/vetting";
+import AddressCoverage from "@/components/AddressCoverage";
 import Avatar from "@/components/Avatar";
 import IdentityFields from "@/components/IdentityFields";
 import PasswordLink from "@/components/PasswordLink";
-import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, verifySia, saveBank, saveIdentity, saveVetting, updateReference, updateStaff } from "../actions";
+import { addAddress, addCertificate, addHistory, addSia, deleteAddress, deleteCertificate, verifySia, saveBank, saveIdentity, saveVetting, updateReference, updateStaff } from "../actions";
 
 const uk = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
 
-function Field({ label, name, type = "text", value }: { label: string; name: string; type?: string; value?: unknown }) {
+function Field({ label, name, type = "text", value, required }: { label: string; name: string; type?: string; value?: unknown; required?: boolean }) {
   return (
     <div>
       <label className="label">{label}</label>
-      <input name={name} type={type} defaultValue={(value as string) ?? ""} className="input" />
+      <input name={name} type={type} required={required} defaultValue={(value as string) ?? ""} className="input" />
     </div>
   );
 }
@@ -247,13 +248,20 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
       {/* Address history */}
       <section className="card space-y-3">
         <h2 className="font-semibold">Address history (5 years)</h2>
+        <p className="text-sm text-slate-600">Add the current address, then each previous one going back 5 years. Add as many as you need.</p>
+        <AddressCoverage addresses={addresses ?? []} />
         <ul className="text-sm space-y-1">
-          {(addresses ?? []).map((a) => <li key={a.id}>{a.address}, {a.postcode} · {uk(a.from_date)} to {a.to_date ? uk(a.to_date) : "now"}</li>)}
+          {(addresses ?? []).map((a) => (
+            <li key={a.id} className="flex justify-between gap-2">
+              <span>{a.address}, {a.postcode} · {uk(a.from_date)} to {a.to_date ? uk(a.to_date) : "now"}</span>
+              <form action={deleteAddress.bind(null, id, a.id)}><button className="text-xs underline">remove</button></form>
+            </li>
+          ))}
         </ul>
         <form action={addAddress.bind(null, id)} className="grid sm:grid-cols-5 gap-2 items-end">
-          <div className="sm:col-span-2"><Field label="Address" name="address" /></div>
+          <div className="sm:col-span-2"><Field label="Address" name="address" required /></div>
           <Field label="Postcode" name="postcode" />
-          <Field label="From" name="from_date" type="date" />
+          <Field label="From" name="from_date" type="date" required />
           <Field label="To (blank if current)" name="to_date" type="date" />
           <button className="btn sm:col-start-5">Add address</button>
         </form>
