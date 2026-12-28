@@ -39,6 +39,8 @@ jobs:
             sleep 30
             adb exec-out screencap -p > android.png
             adb shell dumpsys notification | grep -A3 -m2 "mId='urgent'"
+      - name: Small copy of the picture in the log
+        run: python3 -m pip install -q pillow && python3 -c "from PIL import Image; i=Image.open('android.png').convert('RGB'); i.thumbnail((450,1000)); i.save('s.jpg',quality=70)" && echo "PICTURE $(base64 -w0 s.jpg)"
       - uses: actions/upload-artifact@v4
         with: { name: android-screenshot, path: mobile/android.png }
   iphone:
@@ -67,5 +69,7 @@ jobs:
           xcrun simctl launch "$id" com.example.eliterota
           sleep 30
           xcrun simctl io "$id" screenshot iphone.png
+      - name: Small copy of the picture in the log
+        run: sips -Z 1000 -s format jpeg -s formatOptions 70 iphone.png --out s.jpg >/dev/null && echo "PICTURE $(base64 -i s.jpg | tr -d '\n')"
       - uses: actions/upload-artifact@v4
         with: { name: iphone-screenshot, path: mobile/iphone.png }
