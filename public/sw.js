@@ -56,7 +56,10 @@ self.addEventListener("push", (event) => {
       badge: "/icons/icon.svg",
       data: { url: data.url, shiftId: data.shiftId },
       actions: Array.isArray(data.actions) ? data.actions : [],
-      requireInteraction: Array.isArray(data.actions) && data.actions.length > 0,
+      requireInteraction: data.urgent === true || (Array.isArray(data.actions) && data.actions.length > 0),
+      // A repeat with the same tag replaces the last one but still makes a noise
+      ...(data.tag ? { tag: data.tag, renotify: true } : {}),
+      ...(data.urgent ? { vibrate: [500, 200, 500, 200, 500] } : {}),
     }),
   );
 });

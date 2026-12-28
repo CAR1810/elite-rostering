@@ -8,6 +8,7 @@ import PushSetup from "@/components/PushSetup";
 import { Icon } from "@/components/AppNav";
 import CheckCallButton from "@/components/CheckCallButton";
 import ClockButton from "@/components/ClockButton";
+import PanicButton from "@/components/PanicButton";
 import PatrolCard from "@/components/PatrolCard";
 import { CHECKPOINT_COLS, VISIT_COLS } from "@/lib/patrol";
 import ShiftCard, { Row, SHIFT_SELECT, mapsUrl } from "./ShiftCard";
@@ -140,6 +141,11 @@ export default async function MyPage() {
   const { data: checkCalls } = onShift
     ? await supabase.from("check_call_schedule").select("due_at, made_at").eq("shift_id", next.id).eq("profile_id", me.id).gt("ends_at", now).order("due_at")
     : { data: null };
+  const { data: panic } = await supabase.from("panic_alerts")
+    .select("id, raised_at, lat, acknowledged_at")
+    .eq("profile_id", me.id).is("safe_at", null).is("closed_at", null).maybeSingle();
+  // Any booked shift from 1 hour before to 4 hours after, clocked in or out. Same times as raise_panic().
+  const panicShift = mine.find((s: Row) => nowMs >= Date.parse(s.starts_at) - 3600000 && nowMs <= Date.parse(s.ends_at) + 4 * 3600000);
   const askCheck = !!next && !onShift && !next.app.release_requested_at && !next.app.attendance_reply
     && (!!next.app.attendance_check_sent_at || nowMs >= Date.parse(next.starts_at) - 2 * 3600000);
   const applied = available.filter((s: Row) => statusOf.get(s.id) === "applied").length;
@@ -151,6 +157,7 @@ export default async function MyPage() {
         <p className="text-sm text-slate-500">{fmtDay(new Date())}</p>
         <h1 className="text-2xl font-semibold">{greeting}, {me.first_name}</h1>
       </div>
+      {(panicShift || panic) && <PanicButton shiftId={panicShift?.id} alert={panic} />}
       <PushSetup profileId={me.id} vapidKey={VAPID_PUBLIC_KEY} />
 
       {toReply.length > 0 && (

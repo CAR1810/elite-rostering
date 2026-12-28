@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import Brand from "@/components/Brand";
 
-type IconName = "home" | "rota" | "calendar" | "clock" | "money" | "people" | "send" | "building" | "log" | "chat" | "user" | "key" | "menu" | "briefcase" | "out" | "x" | "help" | "flag" | "report" | "pin";
+type IconName = "home" | "rota" | "calendar" | "clock" | "money" | "people" | "send" | "building" | "log" | "chat" | "user" | "key" | "menu" | "briefcase" | "out" | "x" | "help" | "flag" | "report" | "pin" | "alarm";
 
 const PATHS: Record<IconName, string> = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
@@ -27,6 +27,7 @@ const PATHS: Record<IconName, string> = {
   help: "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
   report: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6",
   pin: "M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  alarm: "M12 8v5m0 3h.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0z",
   flag: "M4 21V4m0 0h12l-2 4 2 4H4",
 };
 
@@ -128,6 +129,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
     ] },
     { title: "Reports", items: [
       { href: "/patrols", label: "Patrols", icon: "pin" },
+      { href: "/panic", label: "Panic alerts", icon: "alarm" },
       { href: "/incidents", label: "Incidents", icon: "flag" },
       { href: "/site-report", label: "Site report for clients", icon: "report" },
       { href: "/staff/report", label: "Staff details for clients", icon: "report" },
