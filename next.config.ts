@@ -35,6 +35,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Makes the client reports. Left unbundled so it can find its own font files
+  serverExternalPackages: ["pdfmake"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

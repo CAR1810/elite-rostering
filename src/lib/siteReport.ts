@@ -36,6 +36,8 @@ export function reportPeriod(from: unknown, to: unknown) {
   return { from: f, to: t, problem };
 }
 
+export type SiteReport = NonNullable<Awaited<ReturnType<typeof loadSiteReport>>>;
+
 /** Everything a client is told about one site: shifts that started between two dates, up to now. */
 export async function loadSiteReport(supabase: SupabaseClient, siteId: string, from: string, to: string) {
   const now = Date.now();
