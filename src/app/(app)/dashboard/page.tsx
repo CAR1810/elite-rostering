@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
 import { RemindButton, chasedText } from "@/components/RemindButton";
 import { replyOf } from "@/lib/replies";
+import { SIA_PROBLEM, siaCheckDue } from "@/lib/sia";
 import { shareCodeToCheck } from "@/lib/vetting";
 import Avatar from "@/components/Avatar";
 import PushSetup from "@/components/PushSetup";
@@ -67,13 +68,13 @@ export default async function Dashboard() {
       .eq("status", "open").gte("starts_at", new Date().toISOString()).lt("starts_at", weekEnd).order("starts_at"),
     supabase.from("shift_applications").select("shift_id, profiles!shift_applications_profile_id_fkey(first_name, last_name), shifts!inner(starts_at, status, sites(name))")
       .eq("status", "applied").gte("shifts.starts_at", new Date().toISOString()),
-    supabase.from("profiles").select("id, first_name, last_name, active, profile_positions(positions(requires_sia)), sia_licences!sia_licences_profile_id_fkey(expires_on, verified_on), vetting_files!vetting_files_profile_id_fkey(status, conditional_until, rtw_expires_on, rtw_share_code, rtw_checked_code, approved_on, last_rescreened_on), push_subscriptions(id)")
+    supabase.from("profiles").select("id, first_name, last_name, active, profile_positions(positions(requires_sia)), sia_licences!sia_licences_profile_id_fkey(expires_on, verified_on, problem), vetting_files!vetting_files_profile_id_fkey(status, conditional_until, rtw_expires_on, rtw_share_code, rtw_checked_code, approved_on, last_rescreened_on), push_subscriptions(id)")
       .eq("active", true),
     supabase.from("staff_certificates").select("name, expires_on, profiles!inner(id, first_name, last_name, active)")
       .lte("expires_on", in60).eq("profiles.active", true).order("expires_on"),
     supabase.from("vetting_files").select("submitted_on, profiles!vetting_files_profile_id_fkey!inner(id, first_name, last_name)")
       .not("submitted_on", "is", null).in("status", ["not_started", "in_progress"]).order("submitted_on"),
-    supabase.from("sia_licences").select("profile_id, profiles!sia_licences_profile_id_fkey!inner(id, first_name, last_name)").is("verified_on", null),
+    supabase.from("sia_licences").select("profile_id, profiles!sia_licences_profile_id_fkey!inner(id, first_name, last_name)").is("verified_on", null).is("problem", null),
     supabase.from("shift_applications")
       .select("profile_id, shift_id, attendance_check_sent_at, attendance_reply, attendance_late_mins, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone), shifts!inner(id, starts_at, ends_at, status, sites(name))")
       .eq("status", "confirmed").neq("response", "declined").neq("shifts.status", "cancelled").gte("shifts.ends_at", liveFrom).lte("shifts.starts_at", liveTo),
@@ -112,11 +113,15 @@ export default async function Dashboard() {
   const sia: { p: Row; issue: string; tone: string; sort: string }[] = [];
   const vetting: { p: Row; issue: string; tone?: string; sort: string }[] = [];
   let noPush = 0;
+  let siaDue = 0;
   for (const p of (staff ?? []) as Row[]) {
     const needsSia = (p.profile_positions ?? []).some((pp: Row) => pp.positions?.requires_sia);
     const latest = (p.sia_licences ?? []).map((l: Row) => l.expires_on).sort().at(-1) as string | undefined;
     const verified = (p.sia_licences ?? []).some((l: Row) => l.verified_on && l.expires_on >= today);
-    if (needsSia && !latest) sia.push({ p, issue: "No SIA licence on file", tone: "red", sort: "0" });
+    const bad = (p.sia_licences ?? []).find((l: Row) => l.problem && l.expires_on >= today);
+    siaDue += (p.sia_licences ?? []).filter((l: Row) => siaCheckDue(l, today)).length;
+    if (bad) sia.push({ p, issue: `${SIA_PROBLEM[bad.problem]} when last checked`, tone: "red", sort: "0" });
+    else if (needsSia && !latest) sia.push({ p, issue: "No SIA licence on file", tone: "red", sort: "0" });
     else if (latest && latest < today) sia.push({ p, issue: `Expired ${uk(latest)}`, tone: "red", sort: latest });
     else if (latest && latest <= in90) sia.push({ p, issue: `Expires ${uk(latest)} (${daysUntil(latest)} days)`, tone: "amber", sort: latest });
     else if (needsSia && !verified) sia.push({ p, issue: "Licence not checked on the SIA register", tone: "amber", sort: "1" });
@@ -163,6 +168,12 @@ export default async function Dashboard() {
       {!!holidayRequests && (
         <Link href="/holidays" className="card flex items-center justify-between gap-3 border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900">
           {holidayRequests} holiday {holidayRequests === 1 ? "request" : "requests"} to answer <span aria-hidden>›</span>
+        </Link>
+      )}
+
+      {siaDue > 0 && (
+        <Link href="/staff/sia-checks" className="card flex items-center justify-between gap-3 border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900">
+          {siaDue} SIA {siaDue === 1 ? "licence is" : "licences are"} due a check on the SIA register <span aria-hidden>›</span>
         </Link>
       )}
 

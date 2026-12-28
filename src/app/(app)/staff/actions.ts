@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireManager } from "@/lib/auth";
 import { identityFromForm } from "@/lib/identity";
+import { londonDate } from "@/lib/time";
 
 const str = (f: FormData, k: string) => {
   const v = (f.get(k) ?? "").toString().trim();
@@ -250,11 +251,13 @@ export async function deleteCertificate(staffId: string, certId: string) {
   revalidatePath(`/staff/${staffId}`);
 }
 
+/** A manager has just seen this licence as active on the SIA register. */
 export async function verifySia(staffId: string, licenceId: string) {
   const me = await requireManager();
   const supabase = await createClient();
   await fail((await supabase.from("sia_licences")
-    .update({ verified_on: new Date().toISOString().slice(0, 10), verified_by: me.id })
+    .update({ verified_on: londonDate(new Date()), verified_by: me.id, problem: null, problem_at: null })
     .eq("id", licenceId)).error);
+  revalidatePath("/staff/sia-checks");
   revalidatePath(`/staff/${staffId}`);
 }
