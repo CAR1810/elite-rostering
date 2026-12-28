@@ -176,7 +176,7 @@ export async function updateReference(staffId: string, refId: string, form: Form
 }
 
 const VETTING_FIELDS = [
-  "id_document_type", "rtw_document_type", "rtw_share_code", "rtw_checked_on", "rtw_expires_on",
+  "id_document_type",
   "dbs_certificate_number", "dbs_issued_on", "dbs_result", "convictions_declared",
   "financial_checked_on", "financial_result", "sanctions_checked_on", "sanctions_result",
   "consent_signed_on", "declaration_signed_on", "interview_on", "interview_notes",
@@ -193,10 +193,38 @@ export async function saveVetting(id: string, form: FormData) {
     update.approved_by = me.id;
     update.approved_on = new Date().toISOString().slice(0, 10);
   }
-  if (update.rtw_checked_on) update.rtw_checked_by = me.id;
   if (update.financial_checked_on) update.financial_reviewed_by = me.id;
   if (update.interview_on) update.interviewer_id = me.id;
   await fail((await supabase.from("vetting_files").update(update).eq("profile_id", id)).error);
+  revalidatePath(`/staff/${id}`);
+}
+
+/** Records a manager's right to work check, with the document downloaded from the Home Office. */
+export async function saveRightToWork(id: string, form: FormData) {
+  const me = await requireManager();
+  const supabase = await createClient();
+  const normal = (k: string) => str(form, k)?.replace(/\s/g, "").toUpperCase() ?? null;
+  const code = normal("rtw_share_code");
+  const checkedOn = str(form, "rtw_checked_on");
+  const expiresOn = form.get("no_limit") === "on" ? null : str(form, "rtw_expires_on");
+  const path = str(form, "check_path");
+  const { data: v, error } = await supabase.from("vetting_files").select("rtw_check_paths, rtw_checked_code").eq("profile_id", id).single();
+  await fail(error);
+  if (!checkedOn) throw new Error("Enter the date you checked it");
+  if (!expiresOn && form.get("no_limit") !== "on") throw new Error("Enter the expiry date, or tick No time limit");
+  if (path && !path.startsWith(`${id}/`)) throw new Error("That document belongs to someone else");
+  if (code && code !== v!.rtw_checked_code && !path) throw new Error("Add the document you downloaded from the Home Office");
+  await fail((await supabase.from("vetting_files").update({
+    rtw_document_type: str(form, "rtw_document_type"),
+    // Only when the manager changed it, so a newer code the officer has just sent isn't overwritten
+    ...(code !== normal("original_code") ? { rtw_share_code: code } : {}),
+    rtw_checked_code: code,
+    rtw_checked_on: checkedOn,
+    rtw_checked_by: me.id,
+    rtw_expires_on: expiresOn,
+    ...(path ? { rtw_check_paths: [...v!.rtw_check_paths, path] } : {}),
+    updated_at: new Date().toISOString(),
+  }).eq("profile_id", id)).error);
   revalidatePath(`/staff/${id}`);
 }
 
