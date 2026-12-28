@@ -6,6 +6,7 @@
 //   an alert when it's 10 minutes overdue, and managers an all-clear if it's then made
 // - managers an alert when a shift starting in the next 12 hours still isn't filled
 // - officers and managers SIA licence expiry alerts at 90, 30 and 7 days (daytime only)
+// - managers a daily reminder while any SIA licence is due its weekly check on the register (daytime only)
 // - officers and managers right to work expiry alerts at 90, 30 and 7 days (daytime only)
 // - managers an alert when an officer declines a booked shift or can't make it (URGENT if under 24 hours
 //   to go), also posted in the officer's Messages conversation. Also run instantly by the database.
@@ -218,6 +219,16 @@ Deno.serve(async (req) => {
         await push(managers, "SIA licence expiring", `${r.first_name} ${r.last_name}'s SIA licence ${when}.`, `/staff/${r.profile_id}`);
         log.push(`sia ${r.id} ${threshold}`);
       }
+    }
+
+    // 4a. Weekly recheck of licences on the SIA register. Same rule as siaCheckDue in src/lib/sia.ts
+    const [{ due }] = await sql`
+      select count(*)::int as due from public.sia_licences l join public.profiles p on p.id = l.profile_id
+      where p.active and l.problem is null and l.expires_on >= current_date
+        and (l.verified_on is null or l.verified_on <= current_date - 7)`;
+    if (due && await once(`siacheck:${fmt(new Date(), { year: "numeric", month: "2-digit", day: "2-digit" })}`)) {
+      await push(managers, "SIA licences to check", `${due} SIA ${due === 1 ? "licence is" : "licences are"} due a check on the SIA register.`, "/staff/sia-checks");
+      log.push(`siacheck ${due}`);
     }
 
     // 4b. Right to work expiry, from the manager's Home Office check

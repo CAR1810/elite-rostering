@@ -1,5 +1,6 @@
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { SIA_PROBLEM } from "@/lib/sia";
 import { coversYears, findGaps, identityDone } from "@/lib/vetting";
 import AddressCoverage from "@/components/AddressCoverage";
 import ImageUpload from "@/components/ImageUpload";
@@ -101,7 +102,7 @@ export default async function MyProfile() {
         {(sia ?? []).map((l) => (
           <div key={l.id} className="text-sm flex justify-between border rounded-lg p-2">
             <span>{l.licence_type} · {l.licence_number.replace(/(\d{4})(?=\d)/g, "$1 ")} · expires {uk(l.expires_on)}</span>
-            {l.verified_on ? <span className="text-green-700">Checked by the office</span> : (
+            {l.problem ? <span className="text-red-600">{SIA_PROBLEM[l.problem]}. Please call the office.</span> : l.verified_on ? <span className="text-green-700">Checked by the office</span> : (
               <form action={removeMySia.bind(null, l.id)} className="flex gap-2 items-center"><span className="text-amber-700">Waiting for the office to check</span><button className="text-xs underline">remove</button></form>
             )}
           </div>
