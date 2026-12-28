@@ -84,6 +84,7 @@ export default async function Dashboard() {
       .or("response.eq.declined,response.eq.pending,release_requested_at.not.is.null"),
   ]);
   const { count: newIncidents } = await supabase.from("incidents").select("id", { count: "exact", head: true }).is("reviewed_at", null);
+  const { count: holidayRequests } = await supabase.from("holiday_requests").select("id", { count: "exact", head: true }).eq("status", "requested");
   const toAct = (replies ?? []).filter((a: Row) => a.response === "declined" || a.release_requested_at)
     .sort((a: Row, b: Row) => a.shifts.starts_at.localeCompare(b.shifts.starts_at));
   const awaiting = (replies ?? []).filter((a: Row) => a.response === "pending" && !a.release_requested_at)
@@ -161,6 +162,12 @@ export default async function Dashboard() {
       {!!newIncidents && (
         <Link href="/incidents" className="card flex items-center justify-between gap-3 border-red-200 bg-red-50 p-4 text-sm font-medium text-red-900">
           {newIncidents} incident {newIncidents === 1 ? "report" : "reports"} to review <span aria-hidden>›</span>
+        </Link>
+      )}
+
+      {!!holidayRequests && (
+        <Link href="/holidays" className="card flex items-center justify-between gap-3 border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900">
+          {holidayRequests} holiday {holidayRequests === 1 ? "request" : "requests"} to answer <span aria-hidden>›</span>
         </Link>
       )}
 
