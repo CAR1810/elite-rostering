@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
 import { RemindButton, chasedText } from "@/components/RemindButton";
 import { replyOf } from "@/lib/replies";
+import { shareCodeToCheck } from "@/lib/vetting";
 import Avatar from "@/components/Avatar";
 import PushSetup from "@/components/PushSetup";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
@@ -15,7 +16,8 @@ import Insights from "./Insights";
 type Row = any;
 
 const uk = (d: string) => new Date(d).toLocaleDateString("en-GB");
-const daysUntil = (d: string) => Math.round((Date.parse(d) - Date.now()) / 864e5);
+const daysUntil = (d: string) => Math.round((Date.parse(d) - Date.parse(londonDate(new Date()))) / 864e5);
+const SHARE_CODE = "Home Office share code to check";
 const name = (p: Row) => `${p.first_name} ${p.last_name}`.trim();
 
 function Tile({ label, value, tone, href }: { label: string; value: number; tone: "red" | "amber" | "green" | "slate"; href: string }) {
@@ -65,7 +67,7 @@ export default async function Dashboard() {
       .eq("status", "open").gte("starts_at", new Date().toISOString()).lt("starts_at", weekEnd).order("starts_at"),
     supabase.from("shift_applications").select("shift_id, profiles!shift_applications_profile_id_fkey(first_name, last_name), shifts!inner(starts_at, status, sites(name))")
       .eq("status", "applied").gte("shifts.starts_at", new Date().toISOString()),
-    supabase.from("profiles").select("id, first_name, last_name, active, profile_positions(positions(requires_sia)), sia_licences!sia_licences_profile_id_fkey(expires_on, verified_on), vetting_files!vetting_files_profile_id_fkey(status, conditional_until, rtw_expires_on, approved_on, last_rescreened_on), push_subscriptions(id)")
+    supabase.from("profiles").select("id, first_name, last_name, active, profile_positions(positions(requires_sia)), sia_licences!sia_licences_profile_id_fkey(expires_on, verified_on), vetting_files!vetting_files_profile_id_fkey(status, conditional_until, rtw_expires_on, rtw_share_code, rtw_checked_code, approved_on, last_rescreened_on), push_subscriptions(id)")
       .eq("active", true),
     supabase.from("staff_certificates").select("name, expires_on, profiles!inner(id, first_name, last_name, active)")
       .lte("expires_on", in60).eq("profiles.active", true).order("expires_on"),
@@ -106,7 +108,7 @@ export default async function Dashboard() {
   }
 
   const sia: { p: Row; issue: string; tone: string; sort: string }[] = [];
-  const vetting: { p: Row; issue: string; sort: string }[] = [];
+  const vetting: { p: Row; issue: string; tone?: string; sort: string }[] = [];
   let noPush = 0;
   for (const p of (staff ?? []) as Row[]) {
     const needsSia = (p.profile_positions ?? []).some((pp: Row) => pp.positions?.requires_sia);
@@ -122,7 +124,15 @@ export default async function Dashboard() {
       if (v.status === "not_started" || v.status === "in_progress") vetting.push({ p, issue: `BS 7858 screening ${v.status.replace("_", " ")}`, sort: "2" });
       if (v.status === "failed") vetting.push({ p, issue: "BS 7858 screening failed", sort: "0" });
       if (v.status === "conditional") vetting.push({ p, issue: `Conditional employment${v.conditional_until ? ` ends ${uk(v.conditional_until)}` : ""}`, sort: v.conditional_until ?? "1" });
-      if (v.rtw_expires_on && v.rtw_expires_on <= in60) vetting.push({ p, issue: `Right to work ${v.rtw_expires_on < today ? "expired" : "expires"} ${uk(v.rtw_expires_on)}`, sort: v.rtw_expires_on });
+      if (v.rtw_expires_on && v.rtw_expires_on <= in90) {
+        const expired = v.rtw_expires_on < today;
+        vetting.push({ p, issue: `Right to work ${expired ? "expired" : "expires"} ${uk(v.rtw_expires_on)}${expired ? "" : ` (${daysUntil(v.rtw_expires_on)} days)`}`, tone: expired ? "red" : undefined, sort: v.rtw_expires_on });
+      }
+      if (shareCodeToCheck(v)) {
+        const e = toCheck.get(p.id) ?? { p, what: [] };
+        e.what.push(SHARE_CODE);
+        toCheck.set(p.id, e);
+      }
       const last = v.last_rescreened_on ?? v.approved_on;
       if (v.status === "complete" && last && last < yearAgo) vetting.push({ p, issue: `Annual re-screen due (last ${uk(last)})`, sort: last });
     }
@@ -217,7 +227,7 @@ export default async function Dashboard() {
         <Panel id="tocheck" title="Submitted by staff, waiting for you to check" count={toCheck.size} empty="Nothing waiting to be checked.">
           {[...toCheck.values()].map((c) => (
             <li key={c.p.id} className="py-2 flex flex-wrap justify-between gap-x-4 gap-y-0.5">
-              <Link href={`/staff/${c.p.id}`} className="underline">{name(c.p)}</Link>
+              <Link href={`/staff/${c.p.id}${c.what.includes(SHARE_CODE) ? "#right-to-work" : ""}`} className="underline">{name(c.p)}</Link>
               <span className="text-amber-700">{c.what.join(" · ")}</span>
             </li>
           ))}
@@ -306,7 +316,7 @@ export default async function Dashboard() {
           {vetting.map((v, i) => (
             <li key={i} className="py-2 flex flex-wrap justify-between gap-x-4 gap-y-0.5">
               <Link href={`/staff/${v.p.id}`} className="underline">{name(v.p)}</Link>
-              <span className="text-amber-700">{v.issue}</span>
+              <span className={v.tone === "red" ? "text-red-600" : "text-amber-700"}>{v.issue}</span>
             </li>
           ))}
         </Panel>

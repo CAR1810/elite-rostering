@@ -28,6 +28,10 @@ export function coversYears(spans: Address[], years = 5) {
   return findGaps(spans, years).length === 0;
 }
 
+/** True when there's a share code the office hasn't checked with the Home Office yet. */
+export const shareCodeToCheck = (v: { rtw_share_code?: string | null; rtw_checked_code?: string | null } | null | undefined) =>
+  Boolean(v?.rtw_share_code && v.rtw_share_code !== v.rtw_checked_code);
+
 export type Vetting = Record<string, unknown>;
 
 export function checklist(v: Vetting | null, opts: {

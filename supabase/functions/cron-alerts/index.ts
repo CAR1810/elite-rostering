@@ -6,6 +6,7 @@
 //   an alert when it's 10 minutes overdue, and managers an all-clear if it's then made
 // - managers an alert when a shift starting in the next 12 hours still isn't filled
 // - officers and managers SIA licence expiry alerts at 90, 30 and 7 days (daytime only)
+// - officers and managers right to work expiry alerts at 90, 30 and 7 days (daytime only)
 // - managers an alert when an officer declines a booked shift or can't make it (URGENT if under 24 hours
 //   to go), also posted in the officer's Messages conversation. Also run instantly by the database.
 // - officers who haven't accepted or declined a booking: chasers every 24h after assignment and the
@@ -216,6 +217,22 @@ Deno.serve(async (req) => {
         await push([r.profile_id], "SIA licence renewal", `Your SIA licence ${when}. Please renew it and upload your new badge in My profile.`, "/me/profile");
         await push(managers, "SIA licence expiring", `${r.first_name} ${r.last_name}'s SIA licence ${when}.`, `/staff/${r.profile_id}`);
         log.push(`sia ${r.id} ${threshold}`);
+      }
+    }
+
+    // 4b. Right to work expiry, from the manager's Home Office check
+    const rtw = await sql`
+      select v.profile_id, v.rtw_expires_on, v.rtw_expires_on::text as expires, (v.rtw_expires_on - current_date) as days, p.first_name, p.last_name
+      from public.vetting_files v join public.profiles p on p.id = v.profile_id
+      where p.active and v.rtw_expires_on - current_date <= 90`;
+    for (const r of rtw) {
+      const days = Number(r.days);
+      const threshold = days < 0 ? "expired" : days <= 7 ? "7" : days <= 30 ? "30" : "90";
+      if (await once(`rtw:${r.profile_id}:${r.expires}:${threshold}`)) {
+        const when = days < 0 ? "has expired" : days === 0 ? "expires today" : `expires in ${days} days (${day(new Date(r.rtw_expires_on))})`;
+        await push([r.profile_id], "Right to work check due", `Your right to work ${when}. Please add a new Home Office share code in My profile.`, "/me/profile");
+        await push(managers, "Right to work expiring", `${r.first_name} ${r.last_name}'s right to work ${when}. It needs checking again.`, `/staff/${r.profile_id}#right-to-work`);
+        log.push(`rtw ${r.profile_id} ${threshold}`);
       }
     }
   }
