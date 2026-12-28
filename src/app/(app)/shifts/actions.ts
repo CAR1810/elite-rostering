@@ -64,28 +64,83 @@ export async function createShifts(form: FormData) {
   redirect(`/shifts?week=${str(form, "week") ?? ""}`);
 }
 
-/** Copy every non-cancelled shift from the previous week into this week. */
-export async function copyLastWeek(week: string) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type ShiftRow = any;
+
+/** A copy of a shift on another date, at the same UK times. */
+function copyOf(s: ShiftRow, date: string, createdBy: string) {
+  const endOffset = Math.round((Date.parse(londonDate(s.ends_at)) - Date.parse(londonDate(s.starts_at))) / 864e5);
+  return {
+    site_id: s.site_id, position_id: s.position_id, officers_needed: s.officers_needed,
+    hourly_rate: s.hourly_rate, notes: s.notes, uniform: s.uniform, event_name: s.event_name, job_type: s.job_type, patrol_every_mins: s.patrol_every_mins, check_call_mins: s.check_call_mins, created_by: createdBy,
+    starts_at: londonToUtc(date, fmtTime(s.starts_at)).toISOString(),
+    ends_at: londonToUtc(addDays(date, endOffset), fmtTime(s.ends_at)).toISOString(),
+  };
+}
+
+type CopiedBooking = { shift_id: string; profile_id: string; name: string; issues: string[] };
+
+export type CopyWeekResult = {
+  error?: string;
+  warning?: string;
+  copied?: number;
+  booked?: number;
+  leftOff?: { shiftId: string; profileId: string; name: string; shift: string; why: string }[];
+} | null;
+
+/** Copy every non-cancelled shift from the previous week into this week, leaving out any that would already have started.
+ *  Booked staff only come across if asked for, and only onto shifts where they meet the usual rules. */
+export async function copyLastWeek(week: string, _prev: CopyWeekResult, form: FormData): Promise<CopyWeekResult> {
   const me = await requireManager();
+  const staff = str(form, "staff");
+  if (staff !== "keep" && staff !== "open") return { error: "Choose whether to bring the staff across." };
   const supabase = await createClient();
   const from = londonToUtc(addDays(week, -7), "00:00").toISOString();
   const to = londonToUtc(week, "00:00").toISOString();
-  const { data } = await supabase.from("shifts").select("*").gte("starts_at", from).lt("starts_at", to).neq("status", "cancelled");
-  const week7 = 7 * 864e5;
+  const { data, error: sErr } = await supabase.from("shifts").select("*, sites(name), positions(name), shift_charges(charge_rate)")
+    .gte("starts_at", from).lt("starts_at", to).neq("status", "cancelled").order("starts_at");
+  if (sErr) return { error: `Nothing was copied: ${sErr.message}` };
   const newEventIds = new Map<string, string>();
-  for (const s of data ?? []) if (s.event_id && !newEventIds.has(s.event_id)) newEventIds.set(s.event_id, crypto.randomUUID());
-  const rows = (data ?? []).map((s) => ({
-    site_id: s.site_id, position_id: s.position_id, officers_needed: s.officers_needed,
-    hourly_rate: s.hourly_rate, notes: s.notes, created_by: me.id, event_name: s.event_name, uniform: s.uniform, job_type: s.job_type, patrol_every_mins: s.patrol_every_mins, check_call_mins: s.check_call_mins,
-    event_id: s.event_id ? newEventIds.get(s.event_id) ?? null : null,
-    starts_at: new Date(Date.parse(s.starts_at) + week7).toISOString(),
-    ends_at: new Date(Date.parse(s.ends_at) + week7).toISOString(),
-  }));
-  if (rows.length) {
-    const { error } = await supabase.from("shifts").insert(rows);
-    if (error) throw new Error(error.message);
-  }
+  for (const s of data) if (s.event_id && !newEventIds.has(s.event_id)) newEventIds.set(s.event_id, crypto.randomUUID());
+  const copies = data.map((s: ShiftRow) => ({
+    source: s,
+    row: { ...copyOf(s, addDays(londonDate(s.starts_at), 7), me.id), id: crypto.randomUUID() as string, event_id: s.event_id ? newEventIds.get(s.event_id)! : null },
+  })).filter((c) => Date.parse(c.row.starts_at) > Date.now());
+  if (!copies.length) return { error: "There are no shifts from last week left to copy into this week." };
+
+  const { error } = await supabase.from("shifts").insert(copies.map((c) => c.row));
+  if (error) return { error: `Nothing was copied: ${error.message}` };
   revalidatePath("/shifts");
+  revalidatePath("/shifts/calendar");
+
+  const warnings: string[] = [];
+  const charges = copies.filter((c) => c.source.shift_charges?.charge_rate != null).map((c) => ({ shift_id: c.row.id, charge_rate: c.source.shift_charges.charge_rate }));
+  if (charges.length) {
+    const { error: cErr } = await supabase.from("shift_charges").upsert(charges);
+    if (cErr) warnings.push("Last week's charge rates couldn't be copied, so the sites' usual rates are used.");
+  }
+  if (staff === "open") return { copied: copies.length, booked: 0, leftOff: [], warning: warnings.join(" ") };
+
+  const { data: booking, error: bErr } = await supabase.rpc("copy_bookings", { p_from: copies.map((c) => c.source.id), p_to: copies.map((c) => c.row.id) });
+  if (bErr) {
+    console.error("copyLastWeek bookings", bErr.message);
+    warnings.push("The staff couldn't be brought across, so nobody is booked on the copied shifts yet. Don't copy again, or you'll have every shift twice.");
+    return { copied: copies.length, booked: 0, leftOff: [], warning: warnings.join(" ") };
+  }
+  const results = booking as CopiedBooking[];
+  const booked = results.filter((r) => !r.issues.length);
+  // One notification each, however many shifts they have
+  await sendPush([...new Set(booked.map((r) => r.profile_id))], `You've been booked for the week of ${fmtDay(week)}`,
+    "Open the app to see your shifts, then accept or decline each one.", "/me");
+  const byId = new Map(copies.map((c) => [c.row.id, c]));
+  return {
+    copied: copies.length, booked: booked.length, warning: warnings.join(" "),
+    leftOff: results.filter((r) => r.issues.length).map((r) => {
+      const { source, row } = byId.get(r.shift_id)!;
+      return { shiftId: r.shift_id, profileId: r.profile_id, name: r.name, why: r.issues.join("; "),
+        shift: `${fmtDay(row.starts_at)} ${fmtTime(row.starts_at)}–${fmtTime(row.ends_at)}, ${source.sites?.name}` };
+    }),
+  };
 }
 
 export type CopyResult = {
@@ -108,13 +163,7 @@ export async function copyShift(shiftId: string, _prev: CopyResult, form: FormDa
     .select("*, shift_applications(profile_id, status, response, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
     .eq("id", shiftId).maybeSingle();
   if (!s) return { error: "This shift no longer exists." };
-  const endOffset = Math.round((Date.parse(londonDate(s.ends_at)) - Date.parse(londonDate(s.starts_at))) / 864e5);
-  const rows = dates.map((d) => ({
-    site_id: s.site_id, position_id: s.position_id, officers_needed: s.officers_needed,
-    hourly_rate: s.hourly_rate, notes: s.notes, uniform: s.uniform, event_name: s.event_name, job_type: s.job_type, patrol_every_mins: s.patrol_every_mins, check_call_mins: s.check_call_mins, created_by: me.id,
-    starts_at: londonToUtc(d, fmtTime(s.starts_at)).toISOString(),
-    ends_at: londonToUtc(addDays(d, endOffset), fmtTime(s.ends_at)).toISOString(),
-  }));
+  const rows = dates.map((d) => copyOf(s, d, me.id));
   if (rows.some((r) => Date.parse(r.starts_at) <= Date.now())) return { error: "One of those dates has already started. Choose later dates." };
 
   const { data: charge } = await supabase.from("shift_charges").select("charge_rate").eq("shift_id", shiftId).maybeSingle();
@@ -127,36 +176,25 @@ export async function copyShift(shiftId: string, _prev: CopyResult, form: FormDa
 
   type Booked = { profile_id: string; status: string; response: string; release_requested_at: string | null; profiles: { first_name: string; last_name: string } };
   const keep = staff === "keep" ? (s.shift_applications as unknown as Booked[]).filter(isStaying) : [];
-  const shifts: { id: string; date: string; ok: { id: string; name: string; why: string }[]; leftOff: { id: string; name: string; why: string }[] }[] = [];
-  // One date at a time, so the hours and rest checks count the dates already booked in this copy
-  for (const m of made) {
-    const checks = await Promise.all(keep.map(async (a) => {
-      const { data: issues, error: iErr } = await supabase.rpc("eligibility_issues", { p_shift: m.id, p_profile: a.profile_id });
-      return { id: a.profile_id, name: `${a.profiles.first_name} ${a.profiles.last_name}`, why: iErr ? "Couldn't check the booking rules" : ((issues ?? []) as string[]).join("; ") };
-    }));
-    let ok = checks.filter((c) => !c.why);
-    const leftOff = checks.filter((c) => c.why);
-    if (ok.length) {
-      const { error: aErr } = await supabase.from("shift_applications").insert(ok.map((c) => ({
-        shift_id: m.id, profile_id: c.id, status: "confirmed", decided_at: new Date().toISOString(), decided_by: me.id,
-        assigned_manually: true, response: "pending",
-      })));
-      if (aErr) {
-        leftOff.push(...ok.map((c) => ({ ...c, why: `Booking failed: ${aErr.message}` })));
-        ok = [];
-      } else {
-        await supabase.from("shift_offers").insert(ok.map((c) => ({ shift_id: m.id, profile_id: c.id, offered_by: me.id })));
-      }
-    }
-    shifts.push({ id: m.id, date: londonDate(m.starts_at), ok, leftOff });
+  let results: CopiedBooking[] = [];
+  if (keep.length) {
+    const { data: booking, error: bErr } = await supabase.rpc("copy_bookings", { p_from: made.map(() => shiftId), p_to: made.map((m) => m.id) });
+    if (bErr) console.error("copyShift bookings", bErr.message);
+    results = bErr
+      ? made.flatMap((m) => keep.map((a) => ({ shift_id: m.id, profile_id: a.profile_id, name: `${a.profiles.first_name} ${a.profiles.last_name}`, issues: ["The booking failed, so assign them yourself"] })))
+      : booking as CopiedBooking[];
   }
+  const shifts = made.map((m) => {
+    const mine = results.filter((r) => r.shift_id === m.id);
+    return { id: m.id as string, date: londonDate(m.starts_at), ok: mine.filter((r) => !r.issues.length), leftOff: mine.filter((r) => r.issues.length) };
+  });
 
   // One notification per person covering all their new dates, not one per date
   if (keep.length) {
     const { data: names } = await supabase.from("shifts").select("sites(name), positions(name)").eq("id", shiftId).single();
     const n = names as unknown as { sites: { name: string } | null; positions: { name: string } | null } | null;
     await Promise.all(keep.map(async (a) => {
-      const days = shifts.filter((x) => x.ok.some((c) => c.id === a.profile_id)).map((x) => fmtDay(`${x.date}T12:00:00Z`));
+      const days = shifts.filter((x) => x.ok.some((c) => c.profile_id === a.profile_id)).map((x) => fmtDay(`${x.date}T12:00:00Z`));
       if (!days.length) return;
       await sendPush([a.profile_id], days.length === 1 ? "You've been booked on a shift" : `You've been booked on ${days.length} shifts`,
         `${n?.positions?.name} at ${n?.sites?.name}, ${fmtTime(s.starts_at)}–${fmtTime(s.ends_at)} on ${days.join(", ")}. Please accept or decline in the app.`, "/me");
@@ -164,7 +202,7 @@ export async function copyShift(shiftId: string, _prev: CopyResult, form: FormDa
   }
   revalidatePath("/shifts");
   revalidatePath("/shifts/calendar");
-  return { shifts: shifts.map((x) => ({ id: x.id, date: x.date, booked: x.ok.map((c) => c.name), leftOff: x.leftOff.map(({ name, why }) => ({ name, why })) })) };
+  return { shifts: shifts.map((x) => ({ id: x.id, date: x.date, booked: x.ok.map((c) => c.name), leftOff: x.leftOff.map((c) => ({ name: c.name, why: c.issues.join("; ") })) })) };
 }
 
 async function shiftSummary(shiftId: string) {

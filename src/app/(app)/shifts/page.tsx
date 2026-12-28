@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc, weekStart } from "@/lib/time";
-import { announce, copyLastWeek, createShifts } from "./actions";
+import { announce, createShifts } from "./actions";
 import ShiftSlots from "@/components/ShiftSlots";
 import ClientSitePicker from "@/components/ClientSitePicker";
 import UniformPicker from "@/components/UniformPicker";
@@ -45,9 +45,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         <span className="font-medium">Week of {fmtDay(week)}</span>
         <Link className="btn-secondary" href={`/shifts?week=${addDays(week, 7)}`}>Next →</Link>
         <span className="text-sm text-slate-600">{(shifts ?? []).length} shifts · {open} unfilled</span>
-        <form action={copyLastWeek.bind(null, week)} className="ml-auto">
-          <button className="btn-secondary">Copy last week into this week</button>
-        </form>
+        <Link className="btn-secondary ml-auto" href={`/shifts/copy-week?week=${week}`}>Copy last week into this week</Link>
       </div>
 
       <StaffLegend />

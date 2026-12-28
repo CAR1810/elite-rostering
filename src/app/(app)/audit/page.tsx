@@ -8,7 +8,7 @@ import { fmtDay, fmtTime } from "@/lib/time";
 const TABLE_LABEL: Record<string, string> = {
   profiles: "Staff record", bank_details: "Bank details", sia_licences: "SIA licence", vetting_files: "BS 7858 file",
   staff_certificates: "Certificate", shifts: "Shift", shift_applications: "Booking", attendance: "Clock in/out or timesheet",
-  clients: "Client", sites: "Site", site_rates: "Site rates", staff_identity: "NI, passport and next of kin", staff_reports: "Staff information report", shift_charges: "Shift charge rate", site_checkpoints: "Patrol checkpoint", incidents: "Incident review",
+  clients: "Client", sites: "Site", site_rates: "Site rates", staff_identity: "NI, passport and next of kin", staff_reports: "Staff information report", site_reports: "Site report for a client", shift_charges: "Shift charge rate", site_checkpoints: "Patrol checkpoint", incidents: "Incident review", panic_alerts: "Panic alert",
   holiday_requests: "Holiday request", holiday_terms: "Holiday type", holiday_adjustments: "Holiday hours added or taken off", holiday_settings: "Holiday settings",
 };
 const ACTION_LABEL: Record<string, string> = { insert: "Added", update: "Changed", delete: "Deleted", export: "Ran" };
@@ -25,6 +25,7 @@ function linkFor(table: string, rowId: string | null) {
   if (table === "profiles" || table === "staff_identity") return `/staff/${a}`;
   if (["shifts", "shift_applications", "attendance", "shift_charges"].includes(table)) return `/shifts/${a}`;
   if (table === "holiday_terms") return `/holidays/${a}`;
+  if (table === "panic_alerts") return "/panic?show=all";
   if (table === "incidents") return `/incidents/${a}`;
   return null;
 }
@@ -49,7 +50,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Audit log</h1>
-      <p className="text-sm text-slate-600">Every change to staff records, vetting, licences, shifts, bookings, timesheets, clients, sites and rates. Admins only. Bank, NI, passport and next of kin details are recorded as changed, without the details themselves. Staff information reports show who they were for and what they included.</p>
+      <p className="text-sm text-slate-600">Every change to staff records, vetting, licences, shifts, bookings, timesheets, clients, sites and rates. Admins only. Bank, NI, passport and next of kin details are recorded as changed, without the details themselves. Reports for clients show who they were for and what they included.</p>
       <form className="flex gap-2 items-end">
         <div>
           <label className="label">Show</label>
@@ -73,7 +74,13 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
                   <td className="p-2">{r.actor_id ? nameOf.get(r.actor_id) ?? "Unknown" : "System"}</td>
                   <td className="p-2">{ACTION_LABEL[r.action] ?? r.action} {(TABLE_LABEL[r.table_name] ?? r.table_name).toLowerCase()}{href && <> · <Link className="underline" href={href}>open</Link></>}</td>
                   <td className="p-2 text-slate-600">
-                    {r.action === "export"
+                    {r.table_name === "site_reports"
+                      ? <>
+                          <div><b>Site</b>: {show(changes.site)} ({show(changes.client)})</div>
+                          <div><b>Dates</b>: {show(changes.from)} to {show(changes.to)}</div>
+                          <div><b>Incident reports included</b>: {((changes.incidents ?? []) as number[]).join(", ") || "none"}</div>
+                        </>
+                      : r.action === "export"
                       ? <>
                           <div><b>For</b>: {show(changes.client)} ({changes.format === "print" ? "print or PDF" : "Excel"})</div>
                           <div><b>Staff</b>: {((changes.staff ?? []) as string[]).map((s) => nameOf.get(s) ?? "Removed staff member").join(", ")}</div>
