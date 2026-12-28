@@ -6,6 +6,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import postgres from "npm:postgres@3";
 import webpush from "npm:web-push@3";
+import { isNative, sendNative } from "../_shared/nativePush.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -14,6 +15,10 @@ const cors = {
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
 let configured = false;
+const appleTokens = {
+  get: async () => (await sql`select value from private.settings where key = 'apns_token'`)[0]?.value as string | undefined,
+  set: (v: string) => sql`insert into private.settings (key, value) values ('apns_token', ${v}) on conflict (key) do update set value = excluded.value`,
+};
 
 async function configure() {
   if (configured) return;
@@ -50,10 +55,12 @@ Deno.serve(async (req) => {
     const payload = JSON.stringify({ title, body, url: url ?? "/me" });
     await Promise.all(subs.map(async (s) => {
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, urgency: "high" });
+        if (isNative(s.endpoint)) await sendNative(s.endpoint, { title, body, url: url ?? "/me" }, 3600, (k) => Deno.env.get(k), appleTokens);
+        else await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, urgency: "high" });
         sent++;
       } catch (e) {
         failed++;
+        console.error(`push: ${e}`);
         const code = (e as { statusCode?: number }).statusCode;
         if (code === 404 || code === 410) await sql`delete from public.push_subscriptions where id = ${s.id}`;
       }

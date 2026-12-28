@@ -36,6 +36,7 @@
   ],
   "exclude": [
     "supabase/functions",
+    "mobile",
     "node_modules"
   ]
 }

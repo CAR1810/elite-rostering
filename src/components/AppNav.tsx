@@ -66,7 +66,7 @@ function SignOut({ className, profileId }: { className: string; profileId: strin
       const res = await fetch("/auth/signout", { method: "POST", redirect: "manual" });
       if (res.type !== "opaqueredirect") throw new Error(); // signed out always redirects to the sign-in page
       for (const r of unsent) await removeIncident(r.id);
-      window.location.href = "/login";
+      window.location.href = "/login?signed-out=1";
     } catch {
       alert("Couldn't sign out. Check your signal and try again.");
     }
@@ -95,7 +95,7 @@ export default function AppNav({ profileId, isManager, isAdmin, officeUnread, my
     ];
     return (
       <>
-        <header className="on-dark bg-slate-900 text-white pt-[env(safe-area-inset-top)]">
+        <header className="on-dark bg-slate-900 text-white pt-[env(safe-area-inset-top)] sticky top-0 z-30">
           <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-6">
             <Link href="/me"><Brand /></Link>
             <nav className="hidden md:flex items-center gap-1 text-sm">
