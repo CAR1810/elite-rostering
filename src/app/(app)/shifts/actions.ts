@@ -127,7 +127,9 @@ export async function copyShift(shiftId: string, _prev: CopyResult, form: FormDa
 
   type Booked = { profile_id: string; status: string; response: string; release_requested_at: string | null; profiles: { first_name: string; last_name: string } };
   const keep = staff === "keep" ? (s.shift_applications as unknown as Booked[]).filter(isStaying) : [];
-  const shifts = await Promise.all(made.map(async (m) => {
+  const shifts: { id: string; date: string; ok: { id: string; name: string; why: string }[]; leftOff: { id: string; name: string; why: string }[] }[] = [];
+  // One date at a time, so the hours and rest checks count the dates already booked in this copy
+  for (const m of made) {
     const checks = await Promise.all(keep.map(async (a) => {
       const { data: issues, error: iErr } = await supabase.rpc("eligibility_issues", { p_shift: m.id, p_profile: a.profile_id });
       return { id: a.profile_id, name: `${a.profiles.first_name} ${a.profiles.last_name}`, why: iErr ? "Couldn't check the booking rules" : ((issues ?? []) as string[]).join("; ") };
@@ -146,8 +148,8 @@ export async function copyShift(shiftId: string, _prev: CopyResult, form: FormDa
         await supabase.from("shift_offers").insert(ok.map((c) => ({ shift_id: m.id, profile_id: c.id, offered_by: me.id })));
       }
     }
-    return { id: m.id, date: londonDate(m.starts_at), ok, leftOff };
-  }));
+    shifts.push({ id: m.id, date: londonDate(m.starts_at), ok, leftOff });
+  }
 
   // One notification per person covering all their new dates, not one per date
   if (keep.length) {
@@ -231,16 +233,28 @@ async function standDownIfFilled(shiftId: string, managerId: string) {
   return ids.length;
 }
 
-export async function decide(shiftId: string, profileId: string, status: "confirmed" | "declined") {
+export async function decide(shiftId: string, profileId: string, status: "confirmed" | "declined", form: FormData) {
   const me = await requireManager();
   const supabase = await createClient();
+  // Long hours or short rest: the manager can still confirm, with a reason that's kept on the booking
+  let hoursReason: string | null = null;
+  if (status === "confirmed") {
+    const { data: hours, error: hErr } = await supabase.rpc("working_time_issues", { p_shift: shiftId, p_profile: profileId });
+    if (hErr) throw new Error(hErr.message);
+    const reason = str(form, "override_reason");
+    if (hours?.length && !reason) {
+      redirect(`/shifts/${shiftId}?${new URLSearchParams({ confirm_error: `Not confirmed. Give a reason to book them anyway: ${hours.join("; ")}.` })}`);
+    }
+    if (hours?.length) hoursReason = `${reason} [Overrode: ${hours.join("; ")}]`;
+  }
   // Confirming someone who was offered the shift with an override: keep the manager's reason on the booking
   const { data: offer } = status === "confirmed"
     ? await supabase.from("shift_offers").select("override_reason").eq("shift_id", shiftId).eq("profile_id", profileId).maybeSingle()
     : { data: null };
+  const overrideReason = [offer?.override_reason, hoursReason].filter(Boolean).join(" · ");
   const { error } = await supabase.from("shift_applications")
     .update({ status, decided_at: new Date().toISOString(), decided_by: me.id, ...(status === "confirmed" ? { response: "accepted" } : {}),
-      ...(offer?.override_reason ? { override_reason: offer.override_reason } : {}) })
+      ...(overrideReason ? { override_reason: overrideReason } : {}) })
     .eq("shift_id", shiftId).eq("profile_id", profileId);
   if (error) throw new Error(error.message);
   const summary = await shiftSummary(shiftId);
@@ -248,6 +262,7 @@ export async function decide(shiftId: string, profileId: string, status: "confir
     status === "confirmed" ? `You're booked: ${summary}` : `Sorry, you haven't been chosen for this shift: ${summary}`, "/me");
   if (status === "confirmed") await standDownIfFilled(shiftId, me.id);
   revalidatePath(`/shifts/${shiftId}`);
+  redirect(`/shifts/${shiftId}`); // clears any "not confirmed" message
 }
 
 export async function cancelShift(shiftId: string) {

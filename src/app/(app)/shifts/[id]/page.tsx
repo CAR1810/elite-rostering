@@ -16,24 +16,21 @@ import { refreshHomeLocations } from "@/lib/geo";
 
 type Shift = { id: string; starts_at: string; ends_at: string };
 
-function warningsFor(target: Shift, others: Shift[]) {
+function doubleBookings(target: Shift, others: Shift[]) {
   const w: string[] = [];
   for (const o of others) {
     if (o.id === target.id) continue;
     if (o.starts_at < target.ends_at && o.ends_at > target.starts_at) {
       w.push(`Double-booked: already confirmed ${fmtDay(o.starts_at)} ${fmtTime(o.starts_at)}–${fmtTime(o.ends_at)}`);
-      continue;
     }
-    const gap = o.ends_at <= target.starts_at ? hoursBetween(o.ends_at, target.starts_at) : hoursBetween(target.ends_at, o.starts_at);
-    if (gap < 11) w.push(`Only ${gap.toFixed(1)} hours' rest next to their ${fmtDay(o.starts_at)} ${fmtTime(o.starts_at)} shift (11 hours recommended)`);
   }
   return w;
 }
 
-export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string; assign?: string; pick?: string; messaged?: string; offer_error?: string }> }) {
+export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string; assign?: string; pick?: string; messaged?: string; offer_error?: string; confirm_error?: string }> }) {
   await requireManager();
   const { id } = await params;
-  const { pushed, offered, assign, pick, messaged, offer_error } = await searchParams;
+  const { pushed, offered, assign, pick, messaged, offer_error, confirm_error } = await searchParams;
   const supabase = await createClient();
 
   const { data: shift } = await supabase.from("shifts")
@@ -71,6 +68,13 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
     : { data: [] };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const otherShifts = (pid: string) => (nearby ?? []).filter((n: any) => n.profile_id === pid && n.shifts.status !== "cancelled").map((n: any) => n.shifts as Shift);
+
+  // Hours and rest warnings for everyone booked or waiting for a decision
+  const hoursWarnings = new Map(await Promise.all((apps ?? []).filter((a) => a.status === "applied" || (a.status === "confirmed" && a.response !== "declined"))
+    .map(async (a) => {
+      const { data, error } = await supabase.rpc("working_time_issues", { p_shift: id, p_profile: a.profile_id });
+      return [a.profile_id, error ? ["Couldn't check their hours and rest"] : (data as string[])] as const;
+    })));
 
   const offeredIds = new Set((offers ?? []).map((o) => o.profile_id));
   const confirmed = (apps ?? []).filter((a) => a.status === "confirmed" && a.response !== "declined").length;
@@ -162,10 +166,12 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
       <section className="card space-y-3">
         <h2 className="font-semibold">Staff on this shift</h2>
         <p className="text-sm text-slate-600">Applicants aren&apos;t booked until you press Confirm. Once all {s.officers_needed} place{s.officers_needed === 1 ? " is" : "s are"} filled, anyone else who applied or was offered it is sent a stand-down notification automatically.</p>
+        {confirm_error && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-2">{confirm_error}</p>}
         {(apps ?? []).length === 0 && <p className="text-sm text-slate-500">No one is booked or has applied yet.</p>}
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
         {(apps ?? []).map((a: any) => {
-          const warnings = warningsFor(s, otherShifts(a.profile_id));
+          const hours = hoursWarnings.get(a.profile_id) ?? [];
+          const warnings = [...doubleBookings(s, otherShifts(a.profile_id)), ...hours];
           return (
             <div key={a.profile_id} className="border rounded-lg p-3 text-sm flex flex-wrap items-center gap-3">
               <div className="grow">
@@ -203,7 +209,10 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
               </div>
               {a.status === "applied" && (
                 <>
-                  <form action={decide.bind(null, id, a.profile_id, "confirmed")}><button className="btn">Confirm</button></form>
+                  <form action={decide.bind(null, id, a.profile_id, "confirmed")} className="flex flex-wrap gap-2">
+                    {hours.length > 0 && <input name="override_reason" required aria-label="Reason for booking them anyway" className="input w-56" placeholder="Reason for booking anyway" />}
+                    <button className="btn">{hours.length > 0 ? "Confirm anyway" : "Confirm"}</button>
+                  </form>
                   <form action={decide.bind(null, id, a.profile_id, "declined")}><button className="btn-secondary">Decline</button></form>
                 </>
               )}
@@ -255,7 +264,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
           <h2 className="font-semibold">Offer this shift</h2>
           <p className="text-sm text-slate-600">
             Staff who meet the rules can work this role, have a complete or conditional BS 7858 file
-            {s.positions?.requires_sia ? ", hold a valid verified SIA licence of the right type" : ""}, aren&apos;t marked unavailable and aren&apos;t already booked.
+            {s.positions?.requires_sia ? ", hold a valid verified SIA licence of the right type" : ""}, aren&apos;t marked unavailable, aren&apos;t already booked and would have enough rest without working too many hours.
             You can still offer to others with an override and a reason.
           </p>
           <OfferPicker
