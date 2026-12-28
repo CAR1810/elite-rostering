@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { SIA_PROBLEM } from "@/lib/sia";
 import { checklist, findGaps, identityDone, profileSteps, shareCodeToCheck } from "@/lib/vetting";
 import AddressCoverage from "@/components/AddressCoverage";
 import Avatar from "@/components/Avatar";
@@ -195,14 +197,14 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
       <section className="card space-y-3">
         <h2 className="font-semibold">SIA licences</h2>
         <table className="w-full text-sm">
-          <thead className="text-left"><tr><th>Number</th><th>Type</th><th>Expires</th><th>Badge</th><th>Verified on register</th></tr></thead>
+          <thead className="text-left"><tr><th>Number</th><th>Type</th><th>Expires</th><th>Badge</th><th>Last checked on register</th></tr></thead>
           <tbody>
             {(sia ?? []).map((l) => (
               <tr key={l.id} className="border-t">
                 <td className="py-1">{l.licence_number.replace(/(\d{4})(?=\d)/g, "$1 ")}</td><td>{l.licence_type}</td>
                 <td className={l.expires_on < today ? "text-red-600" : ""}>{uk(l.expires_on)}</td>
                 <td>{url(l.badge_photo_path) && <a className="underline mr-2" target="_blank" href={url(l.badge_photo_path)!}>front</a>}{url(l.badge_back_path) && <a className="underline" target="_blank" href={url(l.badge_back_path)!}>back</a>}</td>
-                <td>{l.verified_on ? uk(l.verified_on) : (
+                <td>{l.problem && <span className="pill pill-red mr-2">{SIA_PROBLEM[l.problem]}</span>}{l.verified_on ? uk(l.verified_on) : (
                   <form action={verifySia.bind(null, id, l.id)}><button className="btn-secondary text-xs">I&apos;ve checked it on the register</button></form>
                 )}</td>
               </tr>
@@ -222,7 +224,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
           <Field label="Checked on SIA register" name="verified_on" type="date" />
           <button className="btn">Add licence</button>
         </form>
-        <p className="text-xs text-slate-500">Check licences at <a className="underline" href="https://www.gov.uk/check-a-private-security-licence" target="_blank">the SIA register</a>.</p>
+        <p className="text-xs text-slate-500">Check licences at <a className="underline" href="https://www.gov.uk/check-a-private-security-licence" target="_blank">the SIA register</a>. After the first check, recheck everyone together under <Link className="underline" href="/staff/sia-checks">SIA licence checks</Link>.</p>
       </section>
 
       {/* Certificates */}
