@@ -45,12 +45,11 @@ export default function ClientSitePicker({ sites }: { sites: Site[] }) {
         </select>
       </div>
       <div>
-        <label className="label">Job type
-          <select name="job_type" value={jobType} onChange={(e) => setJobType(e.target.value)} required className="input">
-            <option value="" disabled>Choose a job type</option>
-            {JOB_TYPES.map((t) => <option key={t}>{t}</option>)}
-          </select>
-        </label>
+        <label className="label" htmlFor="job_type">Job type</label>
+        <select id="job_type" name="job_type" value={jobType} onChange={(e) => setJobType(e.target.value)} required className="input">
+          <option value="" disabled>Choose a job type</option>
+          {JOB_TYPES.map((t) => <option key={t}>{t}</option>)}
+        </select>
       </div>
     </>
   );

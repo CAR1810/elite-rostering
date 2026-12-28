@@ -18,12 +18,11 @@ export default function SiteFields({ site, positions }: { site?: any; positions:
           </select>
         </div>
         <div>
-          <label className="label">Usual job type
-            <select name="job_type" defaultValue={site?.job_type ?? ""} className="input">
-              <option value="">—</option>
-              {JOB_TYPES.map((t) => <option key={t}>{t}</option>)}
-            </select>
-          </label>
+          <label className="label" htmlFor="job_type">Usual job type</label>
+          <select id="job_type" name="job_type" defaultValue={site?.job_type ?? ""} className="input">
+            <option value="">—</option>
+            {JOB_TYPES.map((t) => <option key={t}>{t}</option>)}
+          </select>
         </div>
       </div>
       <div><label className="label">Usual uniform at this site</label><UniformPicker value={site?.uniform} /></div>
