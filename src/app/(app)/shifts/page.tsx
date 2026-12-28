@@ -71,6 +71,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                   {applied > 0 && <div className="mt-1 text-amber-900">{applied} applied</div>}
                   </Link>
                   <ShiftStaff apps={s.shift_applications} shiftId={s.status !== "cancelled" && Date.parse(s.starts_at) > Date.now() ? s.id : undefined} />
+                  {s.status !== "cancelled" && (
+                    <Link href={`/shifts/${s.id}/edit`} aria-label={`Edit ${s.positions?.name} at ${s.sites?.name}, ${fmtDay(s.starts_at)} ${fmtTime(s.starts_at)}`}
+                      className="mt-1 block w-fit py-1 font-medium text-slate-600 underline hover:text-slate-900">Edit</Link>
+                  )}
                 </div>
               );
             })}

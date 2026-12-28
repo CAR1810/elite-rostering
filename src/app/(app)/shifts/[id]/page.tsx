@@ -27,10 +27,10 @@ function doubleBookings(target: Shift, others: Shift[]) {
   return w;
 }
 
-export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string; assign?: string; pick?: string; messaged?: string; offer_error?: string; confirm_error?: string }> }) {
+export default async function ShiftDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ pushed?: string; offered?: string; assign?: string; pick?: string; messaged?: string; offer_error?: string; confirm_error?: string; edited?: string; ask?: string }> }) {
   await requireManager();
   const { id } = await params;
-  const { pushed, offered, assign, pick, messaged, offer_error, confirm_error } = await searchParams;
+  const { pushed, offered, assign, pick, messaged, offer_error, confirm_error, edited, ask } = await searchParams;
   const supabase = await createClient();
 
   const { data: shift } = await supabase.from("shifts")
@@ -83,6 +83,11 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
 
   return (
     <div className="space-y-6">
+      {edited !== undefined && (
+        <p role="status" className="card text-sm bg-green-50 border-green-300">
+          Changes saved.{Number(edited) > 0 && ` ${edited} booked staff told${ask ? " and asked to accept again" : ""}.`}
+        </p>
+      )}
       <div className="card space-y-1">
         {s.event_name && <div className="text-sm font-medium text-slate-700">{s.event_name}</div>}
         <h1 className="text-xl font-semibold">{s.positions?.name} · {s.sites?.name}</h1>
@@ -128,7 +133,10 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
               : "Set both rates to see the margin"}
           </span>
         </form>
-        <p className="pt-2"><Link href={`/shifts/${id}/copy`} className="btn-secondary">Copy to other dates</Link></p>
+        <p className="pt-2 flex flex-wrap gap-2">
+          {s.status !== "cancelled" && <Link href={`/shifts/${id}/edit`} className="btn">Edit shift</Link>}
+          <Link href={`/shifts/${id}/copy`} className="btn-secondary">Copy to other dates</Link>
+        </p>
         {s.status !== "cancelled" && (
           <form action={cancelShift.bind(null, id)}><button className="text-sm text-red-600 underline">Cancel this shift</button></form>
         )}

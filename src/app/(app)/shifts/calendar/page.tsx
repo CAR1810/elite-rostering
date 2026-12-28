@@ -100,8 +100,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                       <ShiftStaff apps={s.shift_applications} compact />
                     </Link>
                     {s.status !== "cancelled" && (
+                      <div className="flex justify-center gap-3">
+                      <Link href={`/shifts/${s.id}/edit`} aria-label={`Edit ${s.positions?.name} at ${s.sites?.name}, ${fmtDay(s.starts_at)} ${fmtTime(s.starts_at)}`}
+                        className="block py-1 text-[11px] font-medium text-slate-600 underline hover:text-slate-900">Edit</Link>
                       <Link href={`/shifts/${s.id}/copy`} aria-label={`Copy ${s.positions?.name} at ${s.sites?.name}, ${fmtDay(s.starts_at)} ${fmtTime(s.starts_at)}, to other dates`}
-                        className="block py-1 text-center text-[11px] font-medium text-slate-600 underline hover:text-slate-900">Copy to other dates</Link>
+                        className="block py-1 text-[11px] font-medium text-slate-600 underline hover:text-slate-900">Copy to other dates</Link>
+                      </div>
                     )}
                     </div>
                   );

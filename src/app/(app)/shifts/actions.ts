@@ -303,6 +303,65 @@ export async function decide(shiftId: string, profileId: string, status: "confir
   redirect(`/shifts/${shiftId}`); // clears any "not confirmed" message
 }
 
+export type EditResult = { error?: string; broken?: { name: string; issues: string[] }[] } | null;
+
+/** Change a shift that's already on the rota. The rules are in rpc edit_shift. Booked staff are told, and asked to accept
+ *  again if it moved; people waiting on an application are told too. */
+export async function editShift(shiftId: string, _prev: EditResult, form: FormData): Promise<EditResult> {
+  const me = await requireManager();
+  const supabase = await createClient();
+  const { data: old } = await supabase.from("shifts").select("*, shift_applications(profile_id, status, response, release_requested_at)").eq("id", shiftId).maybeSingle();
+  if (!old) return { error: "This shift no longer exists." };
+
+  // Fields that can't be changed any more aren't sent, so they keep their value
+  const date = str(form, "date") ?? londonDate(old.starts_at);
+  const start = str(form, "start") ?? fmtTime(old.starts_at), end = str(form, "end") ?? fmtTime(old.ends_at);
+  const needed = Number(str(form, "officers_needed"));
+  const jobType = jobTypeFromForm(form);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || ![start, end].every((t) => /^\d{2}:\d{2}$/.test(t))) return { error: "Enter the date, start and end." };
+  if (!Number.isInteger(needed) || needed < 1) return { error: "Enter how many staff are needed." };
+  if (!jobType) return { error: "Choose the job type." };
+  const startsAt = londonToUtc(date, start);
+  let endsAt = londonToUtc(date, end);
+  if (endsAt <= startsAt) endsAt = londonToUtc(addDays(date, 1), end);
+  const notes = str(form, "notes");
+
+  const before = await shiftSummary(shiftId);
+  const { data, error } = await supabase.rpc("edit_shift", {
+    p_shift: shiftId, p_site: str(form, "site_id") ?? old.site_id, p_position: str(form, "position_id") ?? old.position_id,
+    p_starts: startsAt.toISOString(), p_ends: endsAt.toISOString(), p_needed: needed, p_notes: notes,
+    p_event_name: str(form, "event_name"), p_job_type: jobType, p_reason: str(form, "reason"),
+  });
+  if (error?.hint === "needs_reason") return { broken: JSON.parse(error.details) };
+  if (error) return { error: error.message };
+  const { moved, ask_again, now_filled } = data as { moved: boolean; ask_again: boolean; now_filled: boolean };
+
+  const apps = old.shift_applications as { profile_id: string; status: string; response: string; release_requested_at: string | null }[];
+  const booked = apps.filter(isStaying).map((a) => a.profile_id);
+  const applied = apps.filter((a) => a.status === "applied").map((a) => a.profile_id);
+  const tell = async (ids: string[], title: string, body: string, url: string) => {
+    if (!ids.length) return;
+    const { error: mErr } = await supabase.from("messages").insert(ids.map((profile_id) => ({ profile_id, sender_id: me.id, body })));
+    if (mErr) console.error("editShift messages", mErr.message);
+    await sendPush(ids, title, body, url);
+  };
+  let told = 0;
+  if (moved && endsAt > new Date()) {
+    const change = `It's now ${await shiftSummary(shiftId)}. It was ${before}.`;
+    await tell(booked, "Your shift has changed", `Your shift has changed. ${change}${ask_again ? " Please accept or decline it in the app." : ""}`, "/me");
+    if (ask_again) await tell(applied, "A shift you applied for has changed", `A shift you applied for has changed. ${change} If you can't do it now, withdraw in the app.`, "/me/shifts");
+    told = booked.length;
+  } else if (notes !== old.notes && endsAt > new Date()) {
+    await tell(booked, "Shift notes updated", `The notes have changed for your shift, ${before}. ${notes ? `They now say: ${notes}` : "There are no notes now."}`, "/me");
+    told = booked.length;
+  }
+  if (now_filled) await standDownIfFilled(shiftId, me.id);
+  revalidatePath("/shifts");
+  revalidatePath("/shifts/calendar");
+  revalidatePath(`/shifts/${shiftId}`);
+  redirect(`/shifts/${shiftId}?edited=${told}${ask_again && told ? "&ask=1" : ""}`);
+}
+
 export async function cancelShift(shiftId: string) {
   await requireManager();
   const supabase = await createClient();
