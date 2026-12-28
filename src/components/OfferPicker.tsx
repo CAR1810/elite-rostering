@@ -95,7 +95,7 @@ export default function OfferPicker({ candidates, offered, siteHasLocation, erro
       {nonCompliant.length > 0 && (
         <div className="border-t pt-2">
           <div className="font-medium">Don&apos;t meet the rules yet ({nonCompliant.length})</div>
-          <p className="text-xs text-slate-500">For example not vetted yet, no SIA licence on file or not set up for this role. Tick anyone you still want to offer it to. You&apos;ll be asked for an override reason.</p>
+          <p className="text-xs text-slate-500">For example not vetted yet, no SIA licence on file, not set up for this role, or too many hours or too little rest. Tick anyone you still want to offer it to. You&apos;ll be asked for an override reason.</p>
           <div className="grid sm:grid-cols-2 gap-x-4 mt-1">{nonCompliant.map(row)}</div>
         </div>
       )}
