@@ -32,7 +32,7 @@ export async function setUnavailable(form: FormData) {
 export async function clearUnavailable(day: string) {
   const me = await getMe();
   const supabase = await createClient();
-  await supabase.from("availability").delete().eq("profile_id", me.id).eq("day", day);
+  await supabase.from("availability").delete().eq("profile_id", me.id).eq("day", day).is("holiday_id", null);
   revalidatePath("/me", "layout");
 }
 

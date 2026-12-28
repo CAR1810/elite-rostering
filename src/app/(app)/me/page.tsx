@@ -31,6 +31,7 @@ function ReleaseForm({ shiftId }: { shiftId: string }) {
         <input name="note" placeholder="Anything the office should know (optional)" className="input" />
         <button className="btn-secondary w-full">Ask to be released</button>
       </form>
+      <p className="opacity-80">Going on holiday? <Link href="/me/holidays" className="underline">Ask for the time off</Link> instead, and it covers every shift on those days.</p>
     </details>
   );
 }
@@ -83,7 +84,7 @@ export default async function MyPage() {
     supabase.from("shift_offers").select(`shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", now),
     supabase.from("shift_applications").select(`status, response, release_reason, release_requested_at, attendance_check_sent_at, attendance_reply, attendance_late_mins, shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", recent),
     supabase.from("sia_licences").select("licence_number, licence_type, expires_on").eq("profile_id", me.id).order("expires_on", { ascending: false }),
-    supabase.from("availability").select("day, note").eq("profile_id", me.id).eq("available", false).gte("day", londonDate(new Date())).order("day"),
+    supabase.from("availability").select("day, note").eq("profile_id", me.id).eq("available", false).is("holiday_id", null).gte("day", londonDate(new Date())).order("day"),
     supabase.from("attendance").select("shift_id, clock_in_at, clock_out_at").eq("profile_id", me.id),
   ]);
   const att = new Map((attendance ?? []).map((a) => [a.shift_id, a]));
@@ -285,6 +286,7 @@ export default async function MyPage() {
 
       <section className="card space-y-3">
         <h2 className="font-semibold">Days I can&apos;t work</h2>
+        <p className="text-sm text-slate-600">For odd days. For a holiday, <Link href="/me/holidays" className="underline">ask for time off</Link>.</p>
         <ul className="text-sm space-y-1">
           {(unavailable ?? []).map((u) => (
             <li key={u.day} className="flex items-center gap-2">
@@ -299,6 +301,11 @@ export default async function MyPage() {
           <button className="btn">Add</button>
         </form>
       </section>
+
+      <Link href="/me/holidays" className="card flex items-center gap-3 text-sm hover:bg-slate-50">
+        <span className="grow"><b>Holidays and time off</b><span className="block text-slate-500">Ask for time off and see your requests and balance</span></span>
+        <span className="text-slate-400 text-xl">›</span>
+      </Link>
 
       <section className="card space-y-1">
         <h2 className="font-semibold">My SIA licence</h2>

@@ -124,6 +124,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
       { href: "/staff", label: "Staff", icon: "people" },
       { href: "/rollout", label: "Rollout", icon: "flag" },
       { href: "/clients", label: "Clients", icon: "building" },
+      { href: "/holidays", label: "Holidays", icon: "calendar" },
     ] },
     { title: "Reports", items: [
       { href: "/patrols", label: "Patrols", icon: "pin" },

@@ -82,6 +82,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
           <div className="flex gap-2 mt-1">
             <PasswordLink profileId={id} hasLogin={Boolean(p.user_id)} firstName={p.first_name} phone={p.phone ?? null} />
             <a href={`/messages/${id}`} className="btn-secondary text-xs self-start">Message</a>
+            <a href={`/holidays/${id}`} className="btn-secondary text-xs self-start">Holidays</a>
           </div>
           {vetting?.submitted_on && <p className="text-sm text-slate-600">Submitted their details on {uk(vetting.submitted_on)}{vetting.declaration_name ? `, signed as "${vetting.declaration_name}"` : ""}.</p>}
         </div>
