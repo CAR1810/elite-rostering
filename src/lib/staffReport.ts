@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { SIA_PROBLEM } from "@/lib/sia";
 import { formatNi, IDENTITY_COLUMNS, type Identity } from "@/lib/identity";
 import { londonDate } from "@/lib/time";
 
@@ -46,7 +47,7 @@ const SCREENING: Record<string, string> = {
 };
 const one = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? v[0] ?? null : v);
 
-type Licence = { licence_number: string; licence_type: string; expires_on: string; verified_on: string | null };
+type Licence = { licence_number: string; licence_type: string; expires_on: string; verified_on: string | null; problem: string | null };
 type Row = {
   id: string; first_name: string; last_name: string; date_of_birth: string | null; email: string | null; phone: string | null; postcode: string | null; active: boolean;
   profile_positions: { positions: { name: string } | null }[];
@@ -60,7 +61,7 @@ type Row = {
 /** Every report detail for the given staff (or everyone), ready to show, sorted by surname. */
 export async function loadReportPeople(supabase: SupabaseClient, ids?: string[]): Promise<ReportPerson[]> {
   const select = `id, first_name, last_name, date_of_birth, email, phone, postcode, active, profile_positions(positions(name)),
-    sia_licences!sia_licences_profile_id_fkey(licence_number, licence_type, expires_on, verified_on),
+    sia_licences!sia_licences_profile_id_fkey(licence_number, licence_type, expires_on, verified_on, problem),
     address_history(address, postcode, from_date, to_date), staff_certificates(name, expires_on),
     vetting_files!vetting_files_profile_id_fkey(status), staff_identity(${IDENTITY_COLUMNS})`;
   // Ask for people in batches so a long list of ids doesn't make the request too long
@@ -99,7 +100,7 @@ export async function loadReportPeople(supabase: SupabaseClient, ids?: string[])
         sia_number: each((l) => l.licence_number.replace(/(\d{4})(?=\d)/g, "$1 ")),
         sia_type: each((l) => l.licence_type),
         sia_expiry: each((l) => `${uk(l.expires_on)}${l.expires_on < today ? " (expired)" : ""}`),
-        sia_checked: each((l) => (l.verified_on ? uk(l.verified_on) : "Not checked")),
+        sia_checked: each((l) => (l.problem ? SIA_PROBLEM[l.problem] : l.verified_on ? uk(l.verified_on) : "Not checked")),
         screening: SCREENING[one(r.vetting_files)?.status ?? "not_started"] ?? "",
         certificates: r.staff_certificates.map((c) => (c.expires_on ? `${c.name} (expires ${uk(c.expires_on)})` : c.name)).join("; "),
         passport_number: identity?.passport_number ?? "",
