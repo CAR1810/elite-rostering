@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
 import { RemindButton, chasedText } from "@/components/RemindButton";
 import { replyOf } from "@/lib/replies";
+import Insights from "./Insights";
 import PushSetup from "@/components/PushSetup";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
 
@@ -185,6 +187,10 @@ export default async function Dashboard() {
         <Tile label="SIA licence issues" value={sia.length} tone={sia.some((s) => s.tone === "red") ? "red" : sia.length ? "amber" : "green"} href="#sia" />
         <Tile label="Certificate expiries" value={(certs ?? []).length} tone={(certs ?? []).length ? "amber" : "green"} href="#certs" />
       </div>
+
+      <Suspense fallback={<div className="card text-sm text-slate-500">Loading figures…</div>}>
+        <Insights />
+      </Suspense>
 
       <div className="grid lg:grid-cols-2 gap-4">
         <Panel id="tocheck" title="Submitted by staff, waiting for you to check" count={toCheck.size} empty="Nothing waiting to be checked.">
