@@ -58,6 +58,7 @@ async function siteFields(form: FormData) {
     instructions: str(form, "instructions"),
     uniform: uniformFromForm(form),
     job_type: jobTypeFromForm(form),
+    check_call_mins: str(form, "check_call_mins"),
     default_position_id: str(form, "default_position_id"),
     ...(await locate(postcode)),
   };

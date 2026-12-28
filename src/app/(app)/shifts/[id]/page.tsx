@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDay, fmtTime, hoursBetween } from "@/lib/time";
-import { assignStaff, cancelShift, decide, decideRelease, sendOffers, setShiftJobType, setShiftRates, setShiftUniform } from "../actions";
+import { assignStaff, cancelShift, decide, decideRelease, sendOffers, setShiftCheckCalls, setShiftJobType, setShiftRates, setShiftUniform } from "../actions";
 import UniformPicker from "@/components/UniformPicker";
 import { JOB_TYPES } from "@/lib/jobType";
+import { CHECK_CALL_OPTIONS, isLate, isMissed, type CheckCall } from "@/lib/checkCalls";
 import { messageShift } from "../../messages/actions";
 import { replyOf } from "@/lib/replies";
 import { RemindButton, chasedText } from "@/components/RemindButton";
@@ -45,12 +46,13 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
     : { data: null };
   const { data: charge } = await supabase.from("shift_charges").select("charge_rate").eq("shift_id", id).maybeSingle();
   await refreshHomeLocations(supabase);
-  const [{ data: candidates }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }] = await Promise.all([
+  const [{ data: candidates }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }, { data: checkCalls }] = await Promise.all([
     supabase.rpc("offer_candidates", { p_shift: id }),
     supabase.from("shift_offers").select("profile_id, sent_at").eq("shift_id", id),
     supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, attendance_check_sent_at, attendance_reply, attendance_late_mins, attendance_note, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
     supabase.from("profiles").select("id, first_name, last_name").eq("active", true).order("last_name"),
     supabase.from("attendance").select("*").eq("shift_id", id),
+    supabase.from("check_call_schedule").select("profile_id, due_at, made_at").eq("shift_id", id).order("due_at"),
   ]);
   const attPaths = (attendance ?? []).flatMap((a) => [a.clock_in_photo_path, a.clock_out_photo_path]).filter(Boolean) as string[];
   const attUrls = attPaths.length ? (await supabase.storage.from("staff-documents").createSignedUrls(attPaths, 3600)).data ?? [] : [];
@@ -90,6 +92,18 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
           </select>
           <button className="btn-secondary">Save job type</button>
         </form>
+        {Date.parse(s.starts_at) > Date.now() ? (
+          <form action={setShiftCheckCalls.bind(null, id)} className="flex flex-wrap items-center gap-2 text-sm">
+            <label htmlFor="check_call_mins">Check calls:</label>
+            <select key={s.check_call_mins} id="check_call_mins" name="check_call_mins" defaultValue={s.check_call_mins ?? 0} className="input w-44">
+              <option value={0}>Off</option>
+              {CHECK_CALL_OPTIONS.map(([mins, label]) => <option key={mins} value={mins}>{label}</option>)}
+            </select>
+            <button className="btn-secondary">Save check calls</button>
+          </form>
+        ) : (
+          <p className="text-sm">Check calls: {CHECK_CALL_OPTIONS.find(([mins]) => mins === s.check_call_mins)?.[1].toLowerCase() ?? "off"}</p>
+        )}
         <p className="text-sm">Uniform: {s.uniform ?? <span className="text-amber-700">not set</span>}</p>
         <details className="text-sm">
           <summary className="cursor-pointer underline text-slate-600">Change uniform for this shift</summary>
@@ -183,6 +197,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
                     </div>
                   );
                 })()}
+                <CheckCallSummary calls={(checkCalls ?? []).filter((c) => c.profile_id === a.profile_id)} />
                 {warnings.map((w) => <div key={w} className="text-amber-700">⚠ {w}</div>)}
               </div>
               {a.status === "applied" && (
@@ -245,6 +260,22 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
             offered={[...offeredIds]} siteHasLocation={s.sites?.latitude != null} error={offer_error} />
         </form>
       )}
+    </div>
+  );
+}
+
+/** "Check calls: 4 made" plus the times of any that were late or missed. */
+function CheckCallSummary({ calls }: { calls: CheckCall[] }) {
+  const now = Date.now();
+  const made = calls.filter((c) => c.made_at);
+  const late = made.filter(isLate);
+  const missed = calls.filter((c) => isMissed(c, now));
+  if (!made.length && !missed.length) return null;
+  return (
+    <div>
+      Check calls: {made.length} made
+      {late.length > 0 && <span className="text-amber-700"> · late: {late.map((c) => `${fmtTime(c.due_at)} (made ${fmtTime(c.made_at!)})`).join(", ")}</span>}
+      {missed.length > 0 && <span className="text-red-600"> · missed: {missed.map((c) => fmtTime(c.due_at)).join(", ")}</span>}
     </div>
   );
 }

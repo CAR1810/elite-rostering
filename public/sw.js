@@ -82,6 +82,23 @@ self.addEventListener("notificationclick", (event) => {
     );
     return;
   }
+  // "I'm safe" on a check call: same again. If it can't be sent, open the app so they can see it wasn't.
+  if (event.action === "safe" && data.shiftId) {
+    event.waitUntil(
+      fetch("/api/check-call", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shiftId: data.shiftId }),
+      }).then((res) => {
+        if (!res.ok || res.redirected) throw new Error("failed");
+        return self.registration.showNotification("Check call made", {
+          body: "Thanks. The office knows you're safe.", icon: "/icons/icon-192.png", badge: "/icons/icon.svg", data: { url: "/me" },
+        });
+      }).catch(() => openApp("/me#check-call")),
+    );
+    return;
+  }
   event.waitUntil(openApp(url));
 });
 

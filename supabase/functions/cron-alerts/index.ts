@@ -2,6 +2,8 @@
 // - officers an "Are you still attending, on time?" check 2 hours before (Yes / No buttons); managers are
 //   told if there's no answer an hour later, or the officer says they're running late
 // - officers and all managers an alert when someone hasn't clocked in 10 minutes after the start
+// - officers a check call notification ("I'm safe" button) when one is due; the officer and all managers
+//   an alert when it's 10 minutes overdue, and managers an all-clear if it's then made
 // - managers an alert when a shift starting in the next 12 hours still isn't filled
 // - officers and managers SIA licence expiry alerts at 90, 30 and 7 days (daytime only)
 // - managers an alert when an officer declines a booked shift or can't make it (URGENT if under 24 hours
@@ -152,6 +154,35 @@ Deno.serve(async (req) => {
       await push(managers, "Not clocked in", `${who} hasn't clocked in at ${r.site} (started ${time(r.starts_at)})${r.attendance_reply === "late" ? `, said they'd be ${r.attendance_late_mins} min late` : ""}${r.phone ? `. Call ${r.phone}` : ""}.`, "/dashboard#attendance");
       await push([r.profile_id], "You haven't clocked in", `Your shift at ${r.site} started at ${time(r.starts_at)}. Clock in now, or call the office.`, "/me");
       log.push(`late ${r.profile_id}`);
+    }
+  }
+
+  // 2b. Check calls. Only recent ones, so a clock-in sent late from a phone doesn't set off a string of old alerts.
+  const calls = await sql`
+    select c.shift_id, c.profile_id, c.due_at, c.made_at, c.due_at < now() - interval '10 minutes' as overdue, si.name as site, p.first_name, p.last_name, p.phone
+    from public.check_call_schedule c join public.shifts sh on sh.id = c.shift_id join public.sites si on si.id = sh.site_id
+    join public.profiles p on p.id = c.profile_id
+    where c.ends_at > now() - interval '1 hour'
+      and ((c.made_at is null and c.due_at between now() - interval '30 minutes' and now()) or c.made_at > now() - interval '30 minutes')`;
+  for (const r of calls) {
+    const key = `${r.shift_id}:${r.profile_id}:${new Date(r.due_at).getTime()}`;
+    const who = `${r.first_name} ${r.last_name}`.trim();
+    const action = { shiftId: r.shift_id, actions: [{ action: "safe", title: "I'm safe" }] };
+    if (r.made_at) {
+      const [alerted] = await sql`select 1 from private.alerts_sent where key = ${`callmissed:${key}`}`;
+      if (alerted && await once(`callok:${key}`)) {
+        await push(managers, "Officer is safe", `${who} at ${r.site} made their ${time(r.due_at)} check call at ${time(r.made_at)}.`, `/shifts/${r.shift_id}`);
+        log.push(`callok ${r.profile_id}`);
+      }
+    } else if (r.overdue) {
+      if (await once(`callmissed:${key}`)) {
+        await push(managers, "URGENT: missed check call", `${who} at ${r.site} hasn't made their ${time(r.due_at)} check call.${r.phone ? ` Call ${r.phone}.` : ""}`, `/shifts/${r.shift_id}`);
+        await push([r.profile_id], "Check call overdue", `Your ${time(r.due_at)} check call is overdue and the office has been alerted. Tap I'm safe, or phone them.`, "/me#check-call", action);
+        log.push(`callmissed ${r.profile_id}`);
+      }
+    } else if (await once(`calldue:${key}`)) {
+      await push([r.profile_id], "Check call: are you safe?", `Your ${time(r.due_at)} check call at ${r.site} is due. Tap I'm safe.`, "/me#check-call", action);
+      log.push(`calldue ${r.profile_id}`);
     }
   }
 
