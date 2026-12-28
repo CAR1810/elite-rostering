@@ -8,12 +8,15 @@
 //   to go), also posted in the officer's Messages conversation. Also run instantly by the database.
 // - officers who haven't accepted or declined a booking: chasers every 24h after assignment and the
 //   day before (8am to 9pm UK time), and a final one 6 hours before; managers are alerted 3 hours before
+// - clients with attendance emails turned on an email when an officer clocks in or says they're running
+//   late. Needs the RESEND_API_KEY and EMAIL_FROM function secrets; without them nothing is emailed
 // - once a night: deletes clock-in/out photos from shifts that ended over 12 months ago (GDPR)
 // Each alert is sent once (private.alerts_sent). Protected by a shared secret header.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import postgres from "npm:postgres@3";
 import webpush from "npm:web-push@3";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { clientEmail, type ClientEmailRow } from "./clientEmail.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 
@@ -46,6 +49,25 @@ async function push(profileIds: string[], title: string, body: string, url: stri
 // Puts a note in the officer's conversation with the office (shows in Messages with an unread badge).
 async function officerMessage(profileId: string, body: string) {
   await sql`insert into public.messages (profile_id, sender_id, body) values (${profileId}, ${profileId}, ${body})`;
+}
+
+// Emails a client once per key. A failed send is released so the next run tries again.
+async function emailClient(key: string, to: string, mail: { subject: string; text: string }) {
+  if (!await once(key)) return false;
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${Deno.env.get("RESEND_API_KEY")}`, "Content-Type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify({ from: Deno.env.get("EMAIL_FROM"), to: [to], ...mail }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.ok) return true;
+    console.error(`client email ${key}: ${res.status} ${await res.text()}`);
+  } catch (e) {
+    console.error(`client email ${key}: ${e}`);
+  }
+  await sql`delete from private.alerts_sent where key = ${key}`;
+  return false;
 }
 
 Deno.serve(async (req) => {
@@ -252,6 +274,32 @@ Deno.serve(async (req) => {
                   where shift_id = ${r.shift_id} and profile_id = ${r.profile_id}`;
       }
       log.push(`purged ${paths.length} photos`);
+    }
+  }
+
+  // 8. Clients who asked for it: officer clocked in on site, or running late and not there yet.
+  // Only recent events, so turning this on doesn't email about earlier shifts.
+  if (Deno.env.get("RESEND_API_KEY") && Deno.env.get("EMAIL_FROM")) {
+    const clockedIn = await sql`
+      select a.shift_id, a.profile_id, a.clock_in_at, sh.starts_at, si.name as site, p.first_name, p.last_name, c.contact_name, c.contact_email
+      from public.attendance a join public.shifts sh on sh.id = a.shift_id join public.sites si on si.id = sh.site_id
+      join public.clients c on c.id = si.client_id join public.profiles p on p.id = a.profile_id
+      where c.attendance_emails and c.active and c.contact_email is not null and a.clock_in_photo_path is not null
+        and a.clock_in_at > now() - case when a.clock_in_sent_late then interval '7 hours' else interval '1 hour' end`;
+    for (const r of clockedIn) {
+      if (await emailClient(`client-in:${r.shift_id}:${r.profile_id}`, r.contact_email, clientEmail("clockin", r as unknown as ClientEmailRow))) log.push(`client-in ${r.profile_id}`);
+    }
+    const runningLate = await sql`
+      select sa.shift_id, sa.profile_id, sa.attendance_replied_at, sa.attendance_late_mins, sh.starts_at, si.name as site, p.first_name, p.last_name, c.contact_name, c.contact_email
+      from public.shift_applications sa join public.shifts sh on sh.id = sa.shift_id join public.sites si on si.id = sh.site_id
+      join public.clients c on c.id = si.client_id join public.profiles p on p.id = sa.profile_id
+      left join public.attendance a on a.shift_id = sa.shift_id and a.profile_id = sa.profile_id
+      where c.attendance_emails and c.active and c.contact_email is not null
+        and sa.attendance_reply = 'late' and sa.attendance_replied_at > now() - interval '1 hour' and a.clock_in_at is null
+        and sa.status = 'confirmed' and sa.response <> 'declined' and sa.release_requested_at is null
+        and sh.status <> 'cancelled' and sh.ends_at > now()`;
+    for (const r of runningLate) {
+      if (await emailClient(`client-late:${r.shift_id}:${r.profile_id}:${new Date(r.attendance_replied_at).getTime()}`, r.contact_email, clientEmail("late", r as unknown as ClientEmailRow))) log.push(`client-late ${r.profile_id}`);
     }
   }
 
