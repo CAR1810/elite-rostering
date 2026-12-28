@@ -24,9 +24,9 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
 
   const [{ data: shifts }, { data: sites }, { data: positions }] = await Promise.all([
     supabase.from("shifts")
-      .select("id, starts_at, ends_at, officers_needed, status, event_name, sites(name, clients(name)), positions(name), shift_applications(profile_id, status, response, release_reason, release_requested_at, last_chased_at, chase_count, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
+      .select("id, starts_at, ends_at, officers_needed, status, event_name, job_type, sites(name, clients(name)), positions(name), shift_applications(profile_id, status, response, release_reason, release_requested_at, last_chased_at, chase_count, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
       .gte("starts_at", from).lt("starts_at", to).order("starts_at"),
-    supabase.from("sites").select("id, name, client_id, clients(name)").eq("active", true).order("name"),
+    supabase.from("sites").select("id, name, client_id, job_type, clients(name)").eq("active", true).order("name"),
     supabase.from("positions").select("id, name").order("name"),
   ]);
 
@@ -67,6 +67,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                   <div className="font-semibold">{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)}</div>
                   <div>{s.sites?.name}</div>
                   <div className="text-slate-600">{s.positions?.name}</div>
+                  {s.job_type && <div className="text-slate-600">{s.job_type}</div>}
                   <div className="mt-1">{confirmed.length}/{s.officers_needed} filled{applied ? ` · ${applied} applied` : ""}</div>
                   </Link>
                   <ShiftStaff apps={s.shift_applications} shiftId={s.status !== "cancelled" && Date.parse(s.starts_at) > Date.now() ? s.id : undefined} />
@@ -82,8 +83,8 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         <input type="hidden" name="week" value={week} />
         <div className="grid sm:grid-cols-4 gap-3">
           <ClientSitePicker sites={sites ?? []} />
-          <div className="sm:col-span-2"><label className="label">Event name (optional, e.g. Summer Festival)</label><input name="event_name" className="input" /></div>
           <div><label className="label">Date</label><input name="date" type="date" required defaultValue={week} className="input" /></div>
+          <div className="sm:col-span-3"><label className="label">Event name (optional, e.g. Summer Festival)</label><input name="event_name" className="input" /></div>
           <div><label className="label">Repeat for how many days</label><input name="repeat_days" type="number" min={1} max={31} defaultValue={1} className="input" /></div>
           <div className="sm:col-span-4"><ShiftSlots positions={positions ?? []} /></div>
           <div><label className="label">Pay rate (£/hr)</label><input name="hourly_rate" type="number" step="0.01" placeholder="Site rate" className="input" /></div>

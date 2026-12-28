@@ -29,7 +29,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const supabase = await createClient();
   let q = supabase.from("shifts")
-    .select("id, starts_at, ends_at, officers_needed, status, site_id, event_name, sites(name), positions(name), shift_applications(status, response, release_reason, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
+    .select("id, starts_at, ends_at, officers_needed, status, site_id, event_name, job_type, sites(name), positions(name), shift_applications(status, response, release_reason, release_requested_at, profiles!shift_applications_profile_id_fkey(first_name, last_name))")
     .gte("starts_at", londonToUtc(gridStart, "00:00").toISOString())
     .lt("starts_at", londonToUtc(addDays(gridStart, weeks * 7), "00:00").toISOString())
     .order("starts_at");
@@ -95,6 +95,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                       </div>
                       <div className="truncate">{s.sites?.name}</div>
                       <div className="truncate text-slate-600">{s.positions?.name}</div>
+                      {s.job_type && <div className="truncate text-slate-600">{s.job_type}</div>}
                       <div>{filled}/{s.officers_needed} filled</div>
                       <ShiftStaff apps={s.shift_applications} compact />
                     </Link>
