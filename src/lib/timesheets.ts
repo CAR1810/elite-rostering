@@ -33,6 +33,19 @@ export function defaultPeriod() {
   return { from: `${today.slice(0, 7)}-01`, to: today };
 }
 
+type Clocked = { clock_in_at: string | null; clock_out_at: string | null; adjusted_in_at: string | null; adjusted_out_at: string | null; break_minutes: number | null };
+
+/** Clock times after any manager correction, and the hours worked minus breaks. */
+export function worked(t?: Clocked) {
+  const clockIn = t?.adjusted_in_at ?? t?.clock_in_at ?? null;
+  const clockOut = t?.adjusted_out_at ?? t?.clock_out_at ?? null;
+  const breakMinutes = t?.break_minutes ?? 0;
+  const hours = clockIn && clockOut
+    ? Math.max(0, Math.round(((Date.parse(clockOut) - Date.parse(clockIn)) / 6e4 - breakMinutes) / 60 * 100) / 100)
+    : null;
+  return { clockIn, clockOut, breakMinutes, hours };
+}
+
 /** Every booked (not declined) shift starting between from and to inclusive, with attendance. */
 export async function loadTimesheet(supabase: SupabaseClient, from: string, to: string, withBank = false) {
   const start = londonToUtc(from, "00:00").toISOString();
@@ -61,12 +74,7 @@ export async function loadTimesheet(supabase: SupabaseClient, from: string, to: 
   const rows: TimesheetRow[] = (apps ?? []).map((a: any) => {
     const s = a.shifts;
     const t = attOf.get(`${a.shift_id}:${a.profile_id}`);
-    const clockIn = t?.adjusted_in_at ?? t?.clock_in_at ?? null;
-    const clockOut = t?.adjusted_out_at ?? t?.clock_out_at ?? null;
-    const breakMinutes = t?.break_minutes ?? 0;
-    const hours = clockIn && clockOut
-      ? Math.max(0, Math.round(((Date.parse(clockOut) - Date.parse(clockIn)) / 6e4 - breakMinutes) / 60 * 100) / 100)
-      : null;
+    const { clockIn, clockOut, breakMinutes, hours } = worked(t);
     return {
       shiftId: a.shift_id, profileId: a.profile_id,
       firstName: a.profiles?.first_name ?? "", lastName: a.profiles?.last_name ?? "",
