@@ -71,6 +71,7 @@ export default async function Dashboard() {
       .eq("status", "confirmed").neq("shifts.status", "cancelled").gte("shifts.ends_at", new Date().toISOString())
       .or("response.eq.declined,response.eq.pending,release_requested_at.not.is.null"),
   ]);
+  const { count: newIncidents } = await supabase.from("incidents").select("id", { count: "exact", head: true }).is("reviewed_at", null);
   const toAct = (replies ?? []).filter((a: Row) => a.response === "declined" || a.release_requested_at)
     .sort((a: Row, b: Row) => a.shifts.starts_at.localeCompare(b.shifts.starts_at));
   const awaiting = (replies ?? []).filter((a: Row) => a.response === "pending" && !a.release_requested_at)
@@ -128,6 +129,12 @@ export default async function Dashboard() {
       </div>
 
       <PushSetup profileId={me.id} vapidKey={VAPID_PUBLIC_KEY} />
+
+      {!!newIncidents && (
+        <Link href="/incidents" className="card flex items-center justify-between gap-3 border-red-200 bg-red-50 p-4 text-sm font-medium text-red-900">
+          {newIncidents} incident {newIncidents === 1 ? "report" : "reports"} to review <span aria-hidden>›</span>
+        </Link>
+      )}
 
       <section id="attendance" className="card space-y-3">
         <h2 className="font-semibold">Live attendance</h2>
