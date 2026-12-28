@@ -64,6 +64,8 @@ export async function updateStaff(id: string, form: FormData) {
       role: str(form, "role") ?? "officer",
       date_of_birth: str(form, "date_of_birth"),
       default_hourly_rate: str(form, "default_hourly_rate"),
+      opt_out_48h_from: str(form, "opt_out_48h_from"),
+      opt_out_48h_to: str(form, "opt_out_48h_to"),
       notes: str(form, "notes"),
       active: form.get("active") === "on",
       updated_at: new Date().toISOString(),

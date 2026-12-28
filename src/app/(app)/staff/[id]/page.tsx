@@ -174,6 +174,14 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
           </div>
         </div>
         <div><label className="label">Notes</label><textarea name="notes" defaultValue={p.notes ?? ""} className="input" rows={2} /></div>
+        <fieldset className="space-y-2">
+          <legend className="font-medium text-sm">48-hour week opt-out</legend>
+          <p className="text-sm text-slate-600">Only fill this in if they&apos;ve signed an agreement to work more than 48 hours a week on average. It must be their choice, and you must keep the signed copy.</p>
+          <div className="grid sm:grid-cols-3 gap-3">
+            <Field label="Opted out from" name="opt_out_48h_from" type="date" value={p.opt_out_48h_from} />
+            <Field label="Ends on (if they cancel it)" name="opt_out_48h_to" type="date" value={p.opt_out_48h_to} />
+          </div>
+        </fieldset>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={p.active} /> Active</label>
         <p className="text-xs text-slate-500">{p.user_id ? "Has signed in." : "Hasn't signed in yet. They can sign in with the email above."}</p>
         <button className="btn">Save details</button>
