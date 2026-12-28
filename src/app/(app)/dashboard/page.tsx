@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
 import { RemindButton, chasedText } from "@/components/RemindButton";
 import { replyOf } from "@/lib/replies";
+import Avatar from "@/components/Avatar";
 import PushSetup from "@/components/PushSetup";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
 
@@ -15,19 +16,19 @@ const daysUntil = (d: string) => Math.round((Date.parse(d) - Date.now()) / 864e5
 const name = (p: Row) => `${p.first_name} ${p.last_name}`.trim();
 
 function Tile({ label, value, tone, href }: { label: string; value: number; tone: "red" | "amber" | "green" | "slate"; href: string }) {
-  const tones = { red: "border-red-300 bg-red-50 text-red-800", amber: "border-amber-300 bg-amber-50 text-amber-800", green: "border-green-300 bg-green-50 text-green-800", slate: "border-slate-200 bg-white" };
+  const tones = { red: "bg-red-600", amber: "bg-amber-500", green: "bg-green-600", slate: "bg-slate-300" };
   return (
-    <a href={href} className={`rounded-xl border p-4 ${tones[tone]}`}>
-      <div className="text-3xl font-semibold">{value}</div>
-      <div className="text-sm">{label}</div>
+    <a href={href} className="card flex flex-col p-4 transition-colors hover:border-slate-400 last:col-span-2 md:last:col-span-1">
+      <div className="flex items-center justify-between text-3xl font-medium tabular-nums leading-none">{value}<span aria-hidden className={`w-2 h-2 rounded-full ${tones[tone]}`} /></div>
+      <div className="mt-2 text-sm leading-snug text-slate-600">{label}</div>
     </a>
   );
 }
 
 function Panel({ id, title, empty, children, count }: { id: string; title: string; empty: string; count: number; children: React.ReactNode }) {
   return (
-    <section id={id} className="card space-y-2">
-      <h2 className="font-semibold">{title} <span className="text-slate-500 font-normal">({count})</span></h2>
+    <section id={id} className="card mb-4 break-inside-avoid space-y-2 scroll-mt-20">
+      <h2 className="font-semibold">{title} <span className="ml-1 text-slate-500 font-normal tabular-nums">{count}</span></h2>
       {count === 0 ? <p className="text-sm text-slate-500">{empty}</p> : <ul className="text-sm divide-y">{children}</ul>}
     </section>
   );
@@ -127,18 +128,21 @@ export default async function Dashboard() {
       <PushSetup profileId={me.id} vapidKey={VAPID_PUBLIC_KEY} />
 
       <section id="attendance" className="card space-y-3">
-        <div className="flex flex-wrap items-center gap-4">
-          <h2 className="font-semibold">Live attendance</h2>
-          <span className={`text-sm ${notIn.length ? "text-red-600 font-medium" : "text-green-700"}`}>{notIn.length} not clocked in</span>
-          <span className="text-sm">{onSite.length} on site</span>
-          <span className="text-sm text-slate-600">{startingSoon.length} starting in the next 2 hours</span>
-        </div>
+        <h2 className="font-semibold">Live attendance</h2>
+        <dl className="grid grid-cols-3 gap-4 pb-1 sm:flex sm:gap-12">
+          {([[onSite.length, "On site", ""], [notIn.length, "Not clocked in", notIn.length ? "text-red-600" : ""], [startingSoon.length, "Starting in 2 hours", ""]] as const).map(([n, label, cls]) => (
+            <div key={label} className="flex flex-col-reverse justify-end">
+              <dt className="mt-1.5 text-sm leading-snug text-slate-600">{label}</dt>
+              <dd className={`text-4xl font-medium leading-none tabular-nums ${cls}`}>{n}</dd>
+            </div>
+          ))}
+        </dl>
         {notIn.length > 0 && (
           <ul className="text-sm divide-y border border-red-200 rounded-lg bg-red-50">
             {notIn.map((l: Row) => {
               const mins = Math.round((nowMs - Date.parse(l.shifts.starts_at)) / 60000);
               return (
-                <li key={l.shift_id + l.profile_id} className="p-2 flex flex-wrap justify-between gap-2">
+                <li key={l.shift_id + l.profile_id} className="px-3 py-2.5 flex flex-wrap justify-between gap-x-4 gap-y-1">
                   <span><Link href={`/shifts/${l.shift_id}`} className="underline font-medium">{name(l.profiles)}</Link> · {l.shifts.sites?.name} · started {fmtTime(l.shifts.starts_at)}</span>
                   <span className="text-red-700">{mins} min late{l.profiles.phone ? <> · <a className="underline" href={`tel:${l.profiles.phone}`}>{l.profiles.phone}</a></> : ""}</span>
                 </li>
@@ -149,9 +153,10 @@ export default async function Dashboard() {
         {onSite.length > 0 && (
           <ul className="text-sm divide-y">
             {onSite.map((l: Row) => (
-              <li key={l.shift_id + l.profile_id} className="py-1 flex justify-between gap-2">
-                <span>✓ {name(l.profiles)} · {l.shifts.sites?.name}</span>
-                <span className="text-slate-600">in at {fmtTime(attOf(l)!.clock_in_at!)}, until {fmtTime(l.shifts.ends_at)}</span>
+              <li key={l.shift_id + l.profile_id} className="py-2 flex items-center gap-3">
+                <Avatar p={l.profiles} />
+                <span className="grow"><span className="font-medium">{name(l.profiles)}</span><span className="block text-slate-600">{l.shifts.sites?.name}</span></span>
+                <span className="text-right text-slate-600 tabular-nums">In at {fmtTime(attOf(l)!.clock_in_at!)}<span className="block text-slate-500">Until {fmtTime(l.shifts.ends_at)}</span></span>
               </li>
             ))}
           </ul>
@@ -164,9 +169,12 @@ export default async function Dashboard() {
                 : l.attendance_check_sent_at ? { t: "No reply to attendance check yet", cls: "text-amber-700" }
                 : { t: "Attendance check not sent yet", cls: "text-slate-500" };
               return (
-                <li key={l.shift_id + l.profile_id} className="py-1 flex flex-wrap justify-between gap-2">
-                  <span><Link href={`/shifts/${l.shift_id}`} className="underline">{name(l.profiles)}</Link> · {l.shifts.sites?.name} · starts {fmtTime(l.shifts.starts_at)}</span>
+                <li key={l.shift_id + l.profile_id} className="py-2 flex items-center gap-3">
+                  <Avatar p={l.profiles} />
+                  <span className="grow flex flex-wrap items-center justify-between gap-x-4">
+                  <span><Link href={`/shifts/${l.shift_id}`} className="underline font-medium">{name(l.profiles)}</Link><span className="block text-slate-600">{l.shifts.sites?.name}, starts {fmtTime(l.shifts.starts_at)}</span></span>
                   <span className={c.cls}>{c.t}{l.attendance_reply !== "yes" && l.profiles.phone ? <> · <a className="underline" href={`tel:${l.profiles.phone}`}>{l.profiles.phone}</a></> : ""}</span>
+                  </span>
                 </li>
               );
             })}
@@ -186,10 +194,10 @@ export default async function Dashboard() {
         <Tile label="Certificate expiries" value={(certs ?? []).length} tone={(certs ?? []).length ? "amber" : "green"} href="#certs" />
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-4">
+      <div className="lg:columns-2 gap-4 -mb-4">
         <Panel id="tocheck" title="Submitted by staff, waiting for you to check" count={toCheck.size} empty="Nothing waiting to be checked.">
           {[...toCheck.values()].map((c) => (
-            <li key={c.p.id} className="py-2 flex justify-between gap-2">
+            <li key={c.p.id} className="py-2 flex flex-wrap justify-between gap-x-4 gap-y-0.5">
               <Link href={`/staff/${c.p.id}`} className="underline">{name(c.p)}</Link>
               <span className="text-amber-700">{c.what.join(" · ")}</span>
             </li>
@@ -221,7 +229,7 @@ export default async function Dashboard() {
 
         <Panel id="uncovered" title="Shifts not covered (next 7 days)" count={(upcoming ?? []).length} empty="Every shift in the next 7 days is covered.">
           {(upcoming ?? []).map((s: Row) => (
-            <li key={s.id} className="py-2 flex justify-between gap-2">
+            <li key={s.id} className="py-2 flex flex-wrap justify-between gap-x-4 gap-y-0.5">
               <Link href={`/shifts/${s.id}`} className="underline">{fmtDay(s.starts_at)} {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} · {s.sites?.name}</Link>
               <span className="text-red-600 whitespace-nowrap">{confirmedCount(s)}/{s.officers_needed}{s.shift_applications.some((a: Row) => a.status === "applied") ? " · applicants" : ""}</span>
             </li>
@@ -259,7 +267,7 @@ export default async function Dashboard() {
 
         <Panel id="sia" title="SIA licence issues" count={sia.length} empty="All SIA licences are valid for at least 90 days.">
           {sia.map((s) => (
-            <li key={s.p.id} className="py-2 flex justify-between gap-2">
+            <li key={s.p.id} className="py-2 flex flex-wrap justify-between gap-x-4 gap-y-0.5">
               <Link href={`/staff/${s.p.id}`} className="underline">{name(s.p)}</Link>
               <span className={s.tone === "red" ? "text-red-600" : "text-amber-700"}>{s.issue}</span>
             </li>
@@ -268,7 +276,7 @@ export default async function Dashboard() {
 
         <Panel id="certs" title="Certificates expired or expiring within 60 days" count={(certs ?? []).length} empty="No certificates expiring soon.">
           {(certs ?? []).map((c: Row, i: number) => (
-            <li key={i} className="py-2 flex justify-between gap-2">
+            <li key={i} className="py-2 flex flex-wrap justify-between gap-x-4 gap-y-0.5">
               <Link href={`/staff/${c.profiles.id}`} className="underline">{name(c.profiles)}</Link>
               <span className={c.expires_on < today ? "text-red-600" : "text-amber-700"}>{c.name}: {c.expires_on < today ? "expired" : "expires"} {uk(c.expires_on)}</span>
             </li>
@@ -277,7 +285,7 @@ export default async function Dashboard() {
 
         <Panel id="vetting" title="BS 7858 and right to work" count={vetting.length} empty="All vetting files are complete and up to date.">
           {vetting.map((v, i) => (
-            <li key={i} className="py-2 flex justify-between gap-2">
+            <li key={i} className="py-2 flex flex-wrap justify-between gap-x-4 gap-y-0.5">
               <Link href={`/staff/${v.p.id}`} className="underline">{name(v.p)}</Link>
               <span className="text-amber-700">{v.issue}</span>
             </li>

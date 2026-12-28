@@ -7,7 +7,7 @@ export function RemindButton({ shiftId, profileId, small = false }: { shiftId: s
     <form action={chaseStaff.bind(null, shiftId, profileId)} className="inline">
       <button
         title="Send a push notification and a message asking them to accept or decline"
-        className={small ? "rounded border border-blue-300 bg-white px-1 text-[10px] font-medium leading-4 text-blue-800 hover:bg-blue-50" : "btn-secondary"}
+        className={small ? "rounded border border-blue-300 bg-white px-1 text-[11px] font-medium leading-4 text-blue-800 hover:bg-blue-50" : "btn-secondary"}
       >
         {small ? "Remind" : "Send reminder"}
       </button>

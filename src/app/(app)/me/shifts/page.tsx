@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import ShiftCard, { Row, SHIFT_SELECT } from "../ShiftCard";
+import { Icon } from "@/components/AppNav";
 import { applyForShift, withdraw } from "../actions";
 
 export default async function FindWork() {
@@ -25,7 +26,7 @@ export default async function FindWork() {
       </div>
       {available.length === 0 && (
         <div className="card text-center py-10 space-y-2">
-          <div className="text-4xl">📭</div>
+          <Icon name="briefcase" className="w-7 h-7 mx-auto text-slate-400" />
           <p className="font-medium">No shifts available right now</p>
           <p className="text-sm text-slate-500">We&apos;ll send you a notification when one comes up.</p>
           <Link href="/me" className="btn-secondary mt-2">Back to home</Link>

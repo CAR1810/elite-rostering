@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="min-h-screen">
       <AppNav isManager={isManager} isAdmin={me.role === "admin"} officeUnread={officeUnread ?? 0} myUnread={myUnread ?? 0} firstName={me.first_name} />
       <div className={isManager ? "lg:pl-60" : ""}>
-        <main className={`${isManager ? "max-w-6xl" : "max-w-3xl"} mx-auto px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] ${isManager ? "lg:pb-8" : "md:pb-8"}`}>
+        <main className={`${isManager ? "max-w-7xl lg:px-8" : "max-w-3xl"} mx-auto px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] ${isManager ? "lg:pb-8" : "md:pb-8"}`}>
           <ClockQueue />
           {children}
         </main>

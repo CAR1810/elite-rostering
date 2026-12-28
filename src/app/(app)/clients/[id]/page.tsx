@@ -18,7 +18,7 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
 
   return (
     <div className="space-y-6">
-      <Link href="/clients" className="text-sm underline">← All clients</Link>
+      <Link href="/clients" className="block w-fit text-sm underline">← All clients</Link>
       <form action={updateClient.bind(null, id)} className="card space-y-3">
         <h1 className="text-xl font-semibold">{client.name}</h1>
         <div className="grid sm:grid-cols-4 gap-3">
