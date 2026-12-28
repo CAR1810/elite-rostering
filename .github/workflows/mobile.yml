@@ -1,4 +1,4 @@
-# Checks that the iPhone and Android apps still build, and takes a picture of the iPhone one opening.
+# Checks that the iPhone and Android apps still build, and takes a picture of each one opening.
 # iPhone apps can only be built on a Mac, which GitHub provides.
 name: Phone apps
 on:
@@ -20,8 +20,27 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci && npx cap sync android
-      - run: ./gradlew assembleDebug lintDebug --console=plain
+      # The release build is the one stores get: it also shrinks the code and runs Google's fatal checks
+      - run: ./gradlew assembleDebug assembleRelease --console=plain
         working-directory: mobile/android
+      - name: Let the emulator use the fast mode
+        run: echo 'KERNEL=="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Open it and take a picture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          working-directory: mobile
+          script: |
+            adb install android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n com.example.eliterota/.MainActivity
+            sleep 30
+            adb exec-out screencap -p > android.png
+            adb shell dumpsys notification | grep -A3 -m2 "mId='urgent'"
+      - uses: actions/upload-artifact@v4
+        with: { name: android-screenshot, path: mobile/android.png }
   iphone:
     runs-on: macos-latest
     timeout-minutes: 45
