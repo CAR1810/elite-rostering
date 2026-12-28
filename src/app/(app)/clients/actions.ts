@@ -42,7 +42,7 @@ export async function addClient(form: FormData) {
 export async function updateClient(id: string, form: FormData) {
   await requireManager();
   const supabase = await createClient();
-  const { error } = await supabase.from("clients").update({ ...clientFields(form), active: form.get("active") === "on" }).eq("id", id);
+  const { error } = await supabase.from("clients").update({ ...clientFields(form), active: form.get("active") === "on", attendance_emails: form.get("attendance_emails") === "on" }).eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/clients");
   revalidatePath(`/clients/${id}`);

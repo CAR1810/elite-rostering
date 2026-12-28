@@ -28,6 +28,10 @@ export default async function ClientDetail({ params }: { params: Promise<{ id: s
           <div><label className="label">Contact phone</label><input name="contact_phone" defaultValue={client.contact_phone ?? ""} className="input" /></div>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={client.active} /> Active client</label>
+        <div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="attendance_emails" defaultChecked={client.attendance_emails} /> Email this client when staff clock in on site or say they&apos;re running late</label>
+          {client.attendance_emails && !client.contact_email && <p className="text-sm text-amber-600">Add a contact email above, or nothing will be sent.</p>}
+        </div>
         <button className="btn">Save client</button>
       </form>
 
