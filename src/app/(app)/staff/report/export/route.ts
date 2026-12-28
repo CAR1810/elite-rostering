@@ -1,9 +1,9 @@
 import ExcelJS from "exceljs";
 import { requireManager } from "@/lib/auth";
+import { esc, printPage } from "@/lib/printPage";
 import { createClient } from "@/lib/supabase/server";
 import { loadReportPeople, REPORT_FIELDS, type ReportPerson } from "@/lib/staffReport";
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const NO_STORE = { "Cache-Control": "no-store" };
 const problem = (message: string, status: number) => new Response(message, { status, headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8" } });
 
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
 
   const date = new Date().toLocaleDateString("en-GB", { timeZone: "Europe/London" });
   if (format === "print") {
-    return new Response(printPage(client, date, fields, people), { headers: { ...NO_STORE, "Content-Type": "text/html; charset=utf-8" } });
+    return new Response(staffPage(client, date, fields, people), { headers: { ...NO_STORE, "Content-Type": "text/html; charset=utf-8" } });
   }
 
   const wb = new ExcelJS.Workbook();
@@ -54,24 +54,16 @@ export async function POST(req: Request) {
   });
 }
 
-function printPage(client: string, date: string, fields: { key: string; label: string }[], people: ReportPerson[]) {
-  const title = `Staff information for ${client}`;
-  return `<!DOCTYPE html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(`${title} - ${date}`)}</title>
-<style>
-  body { font: 14px/1.45 system-ui, sans-serif; color: #11151e; max-width: 800px; margin: 24px auto; padding: 0 16px; }
-  h1 { font-size: 22px; margin: 0; } h2 { font-size: 16px; margin: 0 0 8px; }
-  header { margin-bottom: 20px; } header p { margin: 4px 0; color: #475569; }
-  button { font: inherit; background: #11151e; color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; margin-top: 8px; }
-  section { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; break-inside: avoid; }
+function staffPage(client: string, date: string, fields: { key: string; label: string }[], people: ReportPerson[]) {
+  return printPage({
+    title: `Staff information for ${client}`,
+    subtitle: `Elite Support Services · ${date} · ${people.length} ${people.length === 1 ? "person" : "people"} · Confidential`,
+    date,
+    css: `section { border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; break-inside: avoid; }
   dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; margin: 0; }
   dt { font-size: 12px; color: #475569; } dd { margin: 0; overflow-wrap: anywhere; }
-  @media (max-width: 480px) { dl { grid-template-columns: 1fr; } }
-  @media print { button { display: none; } body { margin: 0; max-width: none; padding: 0; } @page { margin: 15mm; } }
-</style></head><body>
-<header><h1>${esc(title)}</h1><p>Elite Support Services · ${date} · ${people.length} ${people.length === 1 ? "person" : "people"} · Confidential</p>
-<button onclick="window.print()">Print or save as PDF</button></header>
-${people.map((p) => `<section><h2>${esc(p.name)}</h2><dl>${fields.filter((f) => f.key !== "full_name")
-    .map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(p.values[f.key]) || "Not on file"}</dd></div>`).join("")}</dl></section>`).join("\n")}
-</body></html>`;
+  @media (max-width: 480px) { dl { grid-template-columns: 1fr; } }`,
+    body: people.map((p) => `<section><h2>${esc(p.name)}</h2><dl>${fields.filter((f) => f.key !== "full_name")
+      .map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(p.values[f.key]) || "Not on file"}</dd></div>`).join("")}</dl></section>`).join("\n"),
+  });
 }
