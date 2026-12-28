@@ -1,6 +1,6 @@
 // Service worker: shows push notifications, opens the app when one is tapped, and keeps the
 // officer's home page and the app's code on the phone so it still opens with no signal
-// (clock-ins made offline are saved and sent later by the page itself).
+// (clock-ins made offline are saved and sent later by the page itself). Same for the incident form.
 const CACHE = "elite-rota-v3";
 const OFFLINE_PAGES = ["/me"];
 
@@ -12,6 +12,20 @@ self.addEventListener("activate", (e) =>
       .then(() => self.clients.claim()),
   ),
 );
+
+// Keep a blank incident form ready, plus the code it needs. ?offline=1 leaves the officer's past reports out of the copy.
+self.addEventListener("message", (event) => {
+  if (event.data === "save-incident-form") event.waitUntil(saveIncidentForm().catch(() => {}));
+});
+async function saveIncidentForm() {
+  const res = await fetch("/me/incidents?offline=1");
+  if (!res.ok || res.redirected) return;
+  const html = await res.clone().text();
+  const cache = await caches.open(CACHE);
+  const files = new Set(html.match(/\/_next\/static\/[^"\\]+/g));
+  await Promise.all([...files].map(async (f) => (await cache.match(f)) || cache.add(f)));
+  await cache.put("/me/incidents", res);
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -32,6 +46,17 @@ self.addEventListener("fetch", (event) => {
         return res;
       })),
     );
+    return;
+  }
+
+  // The app's icon opens "/", which can't look up who's signed in without signal: go to the officer's home page
+  if (req.mode === "navigate" && url.pathname === "/") {
+    event.respondWith(fetch(req).catch(() => Response.redirect("/me")));
+    return;
+  }
+
+  if (req.mode === "navigate" && url.pathname === "/me/incidents") {
+    event.respondWith(fetch(req).catch(() => caches.match("/me/incidents").then((hit) => hit || Response.error())));
     return;
   }
 

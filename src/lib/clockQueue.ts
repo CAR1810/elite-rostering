@@ -22,21 +22,23 @@ const DB = "elite-rota";
 const STORE = "clock-queue";
 export const QUEUE_EVENT = "clock-queue-changed";
 
-function db(): Promise<IDBDatabase> {
+function db(name: string, store: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: "id" });
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(store, { keyPath: "id" });
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const d = await db();
+export async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, name = DB, store = STORE): Promise<T> {
+  const d = await db(name, store);
   return new Promise((resolve, reject) => {
-    const r = fn(d.transaction(STORE, mode).objectStore(STORE));
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    const t = d.transaction(store, mode);
+    const r = fn(t.objectStore(store));
+    // Only "complete" means it's really on the phone; a full phone aborts after the request succeeds
+    t.oncomplete = () => { d.close(); resolve(r.result); };
+    t.onabort = () => { d.close(); reject(t.error ?? r.error); };
   });
 }
 
@@ -52,6 +54,10 @@ export async function removeFromQueue(id: string) { await tx("readwrite", (s) =>
 export class NetworkError extends Error {}
 
 export const looksLikeNetwork = (msg: string) => !navigator.onLine || /fetch|network|load failed|timed? ?out|connection/i.test(msg);
+
+/** Weak signal can leave a request hanging: give up waiting after 30 seconds. */
+export const withTimeout = <T>(p: PromiseLike<T>): Promise<T> =>
+  Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new NetworkError("timed out")), 30000))]);
 
 /** Upload the photo and record the clock-in/out. Throws NetworkError when there's no signal. */
 export async function sendClock(r: ClockRecord): Promise<void> {

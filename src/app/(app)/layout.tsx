@@ -14,10 +14,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .eq("profile_id", me.id).is("read_at", null).neq("sender_id", me.id);
   return (
     <div className="min-h-screen">
-      <AppNav isManager={isManager} isAdmin={me.role === "admin"} officeUnread={officeUnread ?? 0} myUnread={myUnread ?? 0} firstName={me.first_name} />
+      <AppNav profileId={me.id} isManager={isManager} isAdmin={me.role === "admin"} officeUnread={officeUnread ?? 0} myUnread={myUnread ?? 0} firstName={me.first_name} />
       <div className={isManager ? "lg:pl-60" : ""}>
         <main className={`${isManager ? "max-w-7xl lg:px-8" : "max-w-3xl"} mx-auto px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] ${isManager ? "lg:pb-8" : "md:pb-8"}`}>
-          <ClockQueue />
+          <ClockQueue profileId={me.id} />
           {children}
         </main>
       </div>

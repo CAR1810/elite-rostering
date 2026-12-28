@@ -5,9 +5,10 @@ import { fmtDay, fmtTime, londonDate } from "@/lib/time";
 import IncidentForm from "@/components/IncidentForm";
 import IncidentDetails from "@/components/IncidentDetails";
 
-export default async function MyIncidents({ searchParams }: { searchParams: Promise<{ sent?: string }> }) {
+export default async function MyIncidents({ searchParams }: { searchParams: Promise<{ sent?: string; offline?: string }> }) {
   const me = await getMe();
-  const { sent } = await searchParams;
+  // offline: the copy the phone keeps for when there's no signal, so no past reports on it
+  const { sent, offline } = await searchParams;
   const supabase = await createClient();
   const now = new Date();
   // Same window as the database rule: 1 hour before the start until 7 days after the end
@@ -33,7 +34,7 @@ export default async function MyIncidents({ searchParams }: { searchParams: Prom
               ? <IncidentForm profileId={me.id} shifts={shifts} date={londonDate(now)} time={fmtTime(now)} />
               : <p className="card text-sm text-slate-600">You can report an incident from 1 hour before a shift until 7 days after it ends. You have no shifts in that time, so please message or phone the office.</p>}
           </>}
-      {!!reports?.length && (
+      {!offline && !!reports?.length && (
         <section className="space-y-2">
           <h2 className="font-semibold">My reports</h2>
           {reports.map((i) => (
