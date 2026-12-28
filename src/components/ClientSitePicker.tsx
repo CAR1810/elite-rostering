@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { JOB_TYPES } from "@/lib/jobType";
 
-type Site = { id: string; name: string; client_id: string; clients?: { name: string } | { name: string }[] | null };
+type Site = { id: string; name: string; client_id: string; job_type: string | null; clients?: { name: string } | { name: string }[] | null };
 
-/** Pick the client first, then one of that client's sites. Submits site_id. */
+/** Pick the client first, then one of that client's sites. The job type starts as the site's usual one. Submits site_id and job_type. */
 export default function ClientSitePicker({ sites }: { sites: Site[] }) {
   const clients = useMemo(() => {
     const m = new Map<string, string>();
@@ -13,12 +14,18 @@ export default function ClientSitePicker({ sites }: { sites: Site[] }) {
   }, [sites]);
   const [clientId, setClientId] = useState("");
   const [siteId, setSiteId] = useState("");
+  const [jobType, setJobType] = useState("");
   const clientSites = sites.filter((s) => s.client_id === clientId);
+
+  const pickSite = (id: string) => {
+    setSiteId(id);
+    setJobType(sites.find((s) => s.id === id)?.job_type ?? "");
+  };
 
   const pickClient = (id: string) => {
     setClientId(id);
     const own = sites.filter((s) => s.client_id === id);
-    setSiteId(own.length === 1 ? own[0].id : "");
+    pickSite(own.length === 1 ? own[0].id : "");
   };
 
   return (
@@ -32,10 +39,18 @@ export default function ClientSitePicker({ sites }: { sites: Site[] }) {
       </div>
       <div>
         <label className="label">Site</label>
-        <select name="site_id" value={siteId} onChange={(e) => setSiteId(e.target.value)} required disabled={!clientId} className="input">
+        <select name="site_id" value={siteId} onChange={(e) => pickSite(e.target.value)} required disabled={!clientId} className="input">
           <option value="" disabled>{clientId ? "Choose a site" : "Choose a client first"}</option>
           {clientSites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
+      </div>
+      <div>
+        <label className="label">Job type
+          <select name="job_type" value={jobType} onChange={(e) => setJobType(e.target.value)} required className="input">
+            <option value="" disabled>Choose a job type</option>
+            {JOB_TYPES.map((t) => <option key={t}>{t}</option>)}
+          </select>
+        </label>
       </div>
     </>
   );

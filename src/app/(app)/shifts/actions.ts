@@ -7,6 +7,7 @@ import { requireManager } from "@/lib/auth";
 import { sendPush } from "@/lib/push";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
 import { uniformFromForm } from "@/lib/uniform";
+import { jobTypeFromForm } from "@/lib/jobType";
 import { isStaying } from "@/lib/replies";
 
 const str = (f: FormData, k: string) => {
@@ -20,6 +21,8 @@ export async function createShifts(form: FormData) {
   const me = await requireManager();
   const supabase = await createClient();
   const date = str(form, "date")!;
+  const jobType = jobTypeFromForm(form);
+  if (!jobType) throw new Error("Choose the job type");
   const repeatDays = Math.max(1, Math.min(31, Number(str(form, "repeat_days") ?? 1)));
   const positions = form.getAll("slot_position").map(String);
   const counts = form.getAll("slot_count").map(Number);
@@ -45,6 +48,7 @@ export async function createShifts(form: FormData) {
         notes: str(form, "notes"),
         event_id: eventId,
         event_name: eventName,
+        job_type: jobType,
         uniform: form.get("uniform_custom") === "on" ? uniformFromForm(form) : null,
         created_by: me.id,
       });
@@ -72,7 +76,7 @@ export async function copyLastWeek(week: string) {
   for (const s of data ?? []) if (s.event_id && !newEventIds.has(s.event_id)) newEventIds.set(s.event_id, crypto.randomUUID());
   const rows = (data ?? []).map((s) => ({
     site_id: s.site_id, position_id: s.position_id, officers_needed: s.officers_needed,
-    hourly_rate: s.hourly_rate, notes: s.notes, created_by: me.id, event_name: s.event_name, uniform: s.uniform,
+    hourly_rate: s.hourly_rate, notes: s.notes, created_by: me.id, event_name: s.event_name, uniform: s.uniform, job_type: s.job_type,
     event_id: s.event_id ? newEventIds.get(s.event_id) ?? null : null,
     starts_at: new Date(Date.parse(s.starts_at) + week7).toISOString(),
     ends_at: new Date(Date.parse(s.ends_at) + week7).toISOString(),
@@ -107,7 +111,7 @@ export async function copyShift(shiftId: string, _prev: CopyResult, form: FormDa
   const endOffset = Math.round((Date.parse(londonDate(s.ends_at)) - Date.parse(londonDate(s.starts_at))) / 864e5);
   const rows = dates.map((d) => ({
     site_id: s.site_id, position_id: s.position_id, officers_needed: s.officers_needed,
-    hourly_rate: s.hourly_rate, notes: s.notes, uniform: s.uniform, event_name: s.event_name, created_by: me.id,
+    hourly_rate: s.hourly_rate, notes: s.notes, uniform: s.uniform, event_name: s.event_name, job_type: s.job_type, created_by: me.id,
     starts_at: londonToUtc(d, fmtTime(s.starts_at)).toISOString(),
     ends_at: londonToUtc(addDays(d, endOffset), fmtTime(s.ends_at)).toISOString(),
   }));
@@ -163,10 +167,10 @@ export async function copyShift(shiftId: string, _prev: CopyResult, form: FormDa
 
 async function shiftSummary(shiftId: string) {
   const supabase = await createClient();
-  const { data } = await supabase.from("shifts").select("starts_at, ends_at, hourly_rate, sites(name), positions(name)").eq("id", shiftId).single();
+  const { data } = await supabase.from("shifts").select("starts_at, ends_at, hourly_rate, job_type, sites(name), positions(name)").eq("id", shiftId).single();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const d: any = data;
-  return `${d.positions?.name} at ${d.sites?.name}, ${fmtDay(d.starts_at)} ${fmtTime(d.starts_at)}–${fmtTime(d.ends_at)}${d.hourly_rate ? `, £${Number(d.hourly_rate).toFixed(2)}/hr` : ""}`;
+  return `${d.positions?.name} at ${d.sites?.name}${d.job_type ? ` (${d.job_type})` : ""}, ${fmtDay(d.starts_at)} ${fmtTime(d.starts_at)}–${fmtTime(d.ends_at)}${d.hourly_rate ? `, £${Number(d.hourly_rate).toFixed(2)}/hr` : ""}`;
 }
 
 /** Offer a shift to the chosen officers and push it to their phones. Staff who don't meet the rules
@@ -345,6 +349,14 @@ export async function setShiftRates(shiftId: string, form: FormData) {
   if (error) throw new Error(error.message);
   const { error: e2 } = await supabase.from("shift_charges").upsert({ shift_id: shiftId, charge_rate: charge });
   if (e2) throw new Error(e2.message);
+  revalidatePath(`/shifts/${shiftId}`);
+}
+
+export async function setShiftJobType(shiftId: string, form: FormData) {
+  await requireManager();
+  const supabase = await createClient();
+  const { error } = await supabase.from("shifts").update({ job_type: jobTypeFromForm(form) }).eq("id", shiftId);
+  if (error) throw new Error(error.message);
   revalidatePath(`/shifts/${shiftId}`);
 }
 
