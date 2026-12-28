@@ -51,7 +51,7 @@ export async function removeFromQueue(id: string) { await tx("readwrite", (s) =>
 /** A signal problem (try again later), as opposed to the server refusing the clock-in. */
 export class NetworkError extends Error {}
 
-const looksLikeNetwork = (msg: string) => !navigator.onLine || /fetch|network|load failed|timed? ?out|connection/i.test(msg);
+export const looksLikeNetwork = (msg: string) => !navigator.onLine || /fetch|network|load failed|timed? ?out|connection/i.test(msg);
 
 /** Upload the photo and record the clock-in/out. Throws NetworkError when there's no signal. */
 export async function sendClock(r: ClockRecord): Promise<void> {

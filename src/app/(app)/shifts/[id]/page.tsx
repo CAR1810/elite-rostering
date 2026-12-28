@@ -9,6 +9,7 @@ import { JOB_TYPES } from "@/lib/jobType";
 import { messageShift } from "../../messages/actions";
 import { replyOf } from "@/lib/replies";
 import { RemindButton, chasedText } from "@/components/RemindButton";
+import PatrolReport from "@/components/PatrolReport";
 import OfferPicker, { type Candidate } from "@/components/OfferPicker";
 import { refreshHomeLocations } from "@/lib/geo";
 
@@ -201,6 +202,8 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
           );
         })}
       </section>
+
+      <PatrolReport shiftId={id} />
 
       {confirmed > 0 && (
         <form action={messageShift.bind(null, id)} className="card space-y-2">

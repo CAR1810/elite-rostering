@@ -7,6 +7,8 @@ import { loadTimesheet } from "@/lib/timesheets";
 import PushSetup from "@/components/PushSetup";
 import { Icon } from "@/components/AppNav";
 import ClockButton from "@/components/ClockButton";
+import PatrolCard from "@/components/PatrolCard";
+import { CHECKPOINT_COLS, VISIT_COLS } from "@/lib/patrol";
 import ShiftCard, { Row, SHIFT_SELECT, mapsUrl } from "./ShiftCard";
 import { clearUnavailable, confirmAttendance, requestRelease, respondToShift, setUnavailable } from "./actions";
 
@@ -128,6 +130,12 @@ export default async function MyPage() {
   const later = accepted.slice(1);
   const nextAtt = next ? att.get(next.id) : undefined;
   const onShift = !!nextAtt?.clock_in_at;
+  const [{ data: checkpoints }, { data: visits }] = onShift && next.patrol_every_mins
+    ? await Promise.all([
+        supabase.from("site_checkpoints").select(CHECKPOINT_COLS).eq("site_id", next.site_id),
+        supabase.from("checkpoint_visits").select(VISIT_COLS).eq("shift_id", next.id),
+      ])
+    : [{ data: null }, { data: null }];
   const askCheck = !!next && !onShift && !next.app.release_requested_at && !next.app.attendance_reply
     && (!!next.app.attendance_check_sent_at || nowMs >= Date.parse(next.starts_at) - 2 * 3600000);
   const applied = available.filter((s: Row) => statusOf.get(s.id) === "applied").length;
@@ -190,6 +198,7 @@ export default async function MyPage() {
           {askCheck && <AttendanceCheck shiftId={next.id} startsAt={next.starts_at} />}
           {!onShift && next.app.attendance_reply === "yes" && <p className="text-sm text-green-300">✓ You&apos;ve told the office you&apos;ll be there on time.</p>}
           {!onShift && next.app.attendance_reply === "late" && <p className="text-sm text-amber-300">You&apos;ve told the office you&apos;ll be about {next.app.attendance_late_mins} minutes late.</p>}
+          {checkpoints && visits && <PatrolCard key={next.id} shiftId={next.id} shift={next} checkpoints={checkpoints} visits={visits} renderedAt={nowMs} />}
           <div className="[&_.btn-accent]:py-4 [&_.btn-accent]:text-lg [&_.btn-accent]:rounded-xl">
             {next.app.release_requested_at ? (
               <div className="rounded-xl bg-amber-400/20 text-amber-200 px-3 py-2 text-sm font-medium">You&apos;ve asked to be released ({RELEASE_LABEL[next.app.release_reason]}). Waiting for the office to reply.</div>

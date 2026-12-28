@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import SitePatrol from "@/components/SitePatrol";
 import SiteFields from "@/components/SiteFields";
 import { saveSiteRates, updateSite } from "../../../actions";
 
@@ -29,6 +30,8 @@ export default async function EditSite({ params, searchParams }: { params: Promi
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={site.active} /> Active site (untick to hide it when posting shifts)</label>
         <button className="btn">Save site</button>
       </form>
+
+      <SitePatrol clientId={id} siteId={siteId} every={site.patrol_every_mins} />
 
       <form action={saveSiteRates.bind(null, id, siteId)} className="card space-y-3">
         <h2 className="font-semibold">Rates for this site</h2>
