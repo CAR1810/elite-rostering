@@ -9,6 +9,7 @@ const TABLE_LABEL: Record<string, string> = {
   profiles: "Staff record", bank_details: "Bank details", sia_licences: "SIA licence", vetting_files: "BS 7858 file",
   staff_certificates: "Certificate", shifts: "Shift", shift_applications: "Booking", attendance: "Clock in/out or timesheet",
   clients: "Client", sites: "Site", site_rates: "Site rates", staff_identity: "NI, passport and next of kin", staff_reports: "Staff information report", site_reports: "Site report for a client", shift_charges: "Shift charge rate", site_checkpoints: "Patrol checkpoint", incidents: "Incident review", panic_alerts: "Panic alert",
+  holiday_requests: "Holiday request", holiday_terms: "Holiday type", holiday_adjustments: "Holiday hours added or taken off", holiday_settings: "Holiday settings",
 };
 const ACTION_LABEL: Record<string, string> = { insert: "Added", update: "Changed", delete: "Deleted", export: "Ran" };
 
@@ -23,6 +24,7 @@ function linkFor(table: string, rowId: string | null) {
   const [a] = rowId.split(":");
   if (table === "profiles" || table === "staff_identity") return `/staff/${a}`;
   if (["shifts", "shift_applications", "attendance", "shift_charges"].includes(table)) return `/shifts/${a}`;
+  if (table === "holiday_terms") return `/holidays/${a}`;
   if (table === "panic_alerts") return "/panic?show=all";
   if (table === "incidents") return `/incidents/${a}`;
   return null;
