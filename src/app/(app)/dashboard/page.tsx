@@ -5,9 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
 import { RemindButton, chasedText } from "@/components/RemindButton";
 import { replyOf } from "@/lib/replies";
-import Insights from "./Insights";
 import PushSetup from "@/components/PushSetup";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
+import Insights from "./Insights";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = any;
