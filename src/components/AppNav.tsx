@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import Brand from "@/components/Brand";
+import { listIncidents, removeIncident } from "@/lib/incidentQueue";
 
 type IconName = "home" | "rota" | "calendar" | "clock" | "money" | "people" | "send" | "building" | "log" | "chat" | "user" | "key" | "menu" | "briefcase" | "out" | "x" | "help" | "flag" | "report" | "pin" | "alarm";
 
@@ -52,16 +53,33 @@ function Badge({ n }: { n?: number }) {
   return n ? <span className="min-w-[18px] h-[18px] rounded-full bg-red-600 text-white text-[10px] font-semibold leading-[18px] text-center px-1">{n > 99 ? "99+" : n}</span> : null;
 }
 
-function SignOut({ className }: { className: string }) {
+function SignOut({ className, profileId }: { className: string; profileId: string }) {
+  // Unsent incident reports can name members of the public, so they aren't left on the phone after signing out
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const unsent = await listIncidents(profileId);
+    if (!unsent.length) return form.submit();
+    if (!navigator.onLine) return alert("You have an incident report waiting to send. Get signal so it can send, then sign out.");
+    if (!confirm(`${unsent.length === 1 ? "An incident report hasn't" : `${unsent.length} incident reports haven't`} been sent to the office. Sign out and delete from this phone?`)) return;
+    try {
+      const res = await fetch("/auth/signout", { method: "POST", redirect: "manual" });
+      if (res.type !== "opaqueredirect") throw new Error(); // signed out always redirects to the sign-in page
+      for (const r of unsent) await removeIncident(r.id);
+      window.location.href = "/login";
+    } catch {
+      alert("Couldn't sign out. Check your signal and try again.");
+    }
+  }
   return (
-    <form action="/auth/signout" method="post">
+    <form action="/auth/signout" method="post" onSubmit={submit}>
       <button className={className}><Icon name="out" /> Sign out</button>
     </form>
   );
 }
 
-export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, firstName }: {
-  isManager: boolean; isAdmin: boolean; officeUnread: number; myUnread: number; firstName: string;
+export default function AppNav({ profileId, isManager, isAdmin, officeUnread, myUnread, firstName }: {
+  profileId: string; isManager: boolean; isAdmin: boolean; officeUnread: number; myUnread: number; firstName: string;
 }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -89,7 +107,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
               <Link href="/me/password" className={`px-3 py-1.5 rounded-lg ${path === "/me/password" ? "bg-white/15" : "text-slate-300 hover:text-white"}`}>Password</Link>
               <Link href="/help" className={`px-3 py-1.5 rounded-lg ${path === "/help" ? "bg-white/15" : "text-slate-300 hover:text-white"}`}>Help</Link>
             </nav>
-            <div className="ml-auto"><SignOut className="flex items-center gap-1.5 text-sm text-slate-300 hover:text-white" /></div>
+            <div className="ml-auto"><SignOut profileId={profileId} className="flex items-center gap-1.5 text-sm text-slate-300 hover:text-white" /></div>
           </div>
         </header>
         <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 pb-[env(safe-area-inset-bottom)]">
@@ -174,7 +192,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
         <nav className="grow overflow-y-auto px-2 pb-4">{list}</nav>
         <div className="border-t border-white/10 px-5 py-3 text-sm flex items-center justify-between">
           <span className="text-slate-400 truncate">{firstName}</span>
-          <SignOut className="flex items-center gap-1.5 text-slate-300 hover:text-white" />
+          <SignOut profileId={profileId} className="flex items-center gap-1.5 text-slate-300 hover:text-white" />
         </div>
       </aside>
 
@@ -213,7 +231,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
             {list}
             <div className="mt-5 border-t border-white/10 pt-3 px-3 flex items-center justify-between text-sm">
               <span className="text-slate-400">Signed in as {firstName}</span>
-              <SignOut className="flex items-center gap-1.5 text-slate-300" />
+              <SignOut profileId={profileId} className="flex items-center gap-1.5 text-slate-300" />
             </div>
           </div>
         </div>
