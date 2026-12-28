@@ -25,7 +25,7 @@ export default function IncidentChoice({ i }: { i: SiteIncident }) {
       <label className="block"><span className="label">What the client will read</span>
         <textarea ref={box} name={`text_${i.id}`} rows={3} maxLength={4000} className="input" />
       </label>
-      <button type="button" className="btn-secondary" onClick={() => { box.current!.value = words; box.current!.focus(); }}>Start from the officer&apos;s words</button>
+      <button type="button" className="btn-secondary" onClick={() => { box.current!.value = words; box.current!.focus(); box.current!.dispatchEvent(new Event("input", { bubbles: true })); }}>Start from the officer&apos;s words</button>
     </li>
   );
 }

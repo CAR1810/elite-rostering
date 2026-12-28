@@ -3,6 +3,7 @@ import { requireManager } from "@/lib/auth";
 import { loadSiteReport, reportPeriod } from "@/lib/siteReport";
 import { createClient } from "@/lib/supabase/server";
 import IncidentChoice from "./IncidentChoice";
+import ReportForm from "./ReportForm";
 
 export default async function SiteReportPage({ searchParams }: { searchParams: Promise<{ site?: string; from?: string; to?: string }> }) {
   await requireManager();
@@ -20,7 +21,7 @@ export default async function SiteReportPage({ searchParams }: { searchParams: P
     <div className="space-y-4 max-w-3xl">
       <div>
         <h1 className="text-2xl font-semibold">Site report for clients</h1>
-        <p className="text-sm text-slate-600">Attendance, patrols and incidents at one site, to save as a PDF and send to the client.</p>
+        <p className="text-sm text-slate-600">Attendance, patrols and incidents at one site, as a PDF you can email to the client.</p>
       </div>
 
       <form key={`${siteId}${from}${to}`} className="card grid sm:grid-cols-2 gap-3 items-end">
@@ -42,7 +43,7 @@ export default async function SiteReportPage({ searchParams }: { searchParams: P
       {report && t && (t.shifts === 0 && !report.incidents.length ? (
         <p className="card text-sm text-slate-600">No shifts had started at {report.site} between these dates.</p>
       ) : (
-        <form key={`report-${siteId}${from}${to}`} action="/site-report/print" method="post" target="_blank" className="space-y-4">
+        <ReportForm key={`report-${siteId}${from}${to}`} fileName={`Site report - ${report.site} - ${from} to ${to}.pdf`.replace(/[\\/:*?"<>|]/g, "-")}>
           <input type="hidden" name="site" value={siteId} /><input type="hidden" name="from" value={from} /><input type="hidden" name="to" value={to} />
           <section className="card space-y-2 text-sm">
             <h2 className="font-semibold text-base">Attendance and patrols</h2>
@@ -71,8 +72,7 @@ export default async function SiteReportPage({ searchParams }: { searchParams: P
           </section>
 
           <p className="text-sm text-slate-600">The report shows officers&apos; names. It never includes pay, charge rates, contact details, office notes, photos or the people involved in an incident. Each one is recorded in the audit log.</p>
-          <button className="btn">Make report</button>
-        </form>
+        </ReportForm>
       ))}
     </div>
   );
