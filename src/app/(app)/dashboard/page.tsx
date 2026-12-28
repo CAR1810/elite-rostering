@@ -9,6 +9,7 @@ import { shareCodeToCheck } from "@/lib/vetting";
 import Avatar from "@/components/Avatar";
 import PushSetup from "@/components/PushSetup";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
+import { currentCheckCall, isMissed, type CheckCall } from "@/lib/checkCalls";
 import Insights from "./Insights";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,6 +28,14 @@ function Tile({ label, value, tone, href }: { label: string; value: number; tone
       <div className="mt-2 text-sm leading-snug text-slate-600">{label}</div>
     </a>
   );
+}
+
+/** The latest check call for someone on site. */
+function CheckCallStatus({ call, now, phone }: { call?: CheckCall; now: number; phone: string | null }) {
+  if (!call) return null;
+  if (call.made_at) return <span className="block text-green-700">✓ Check call made at {fmtTime(call.made_at)}</span>;
+  if (!isMissed(call, now)) return <span className="block text-slate-600">Check call due at {fmtTime(call.due_at)}</span>;
+  return <span className="block font-medium text-red-700">Missed {fmtTime(call.due_at)} check call{phone ? <> · <a className="underline" href={`tel:${phone}`}>{phone}</a></> : ""}</span>;
 }
 
 function Panel({ id, title, empty, children, count }: { id: string; title: string; empty: string; count: number; children: React.ReactNode }) {
@@ -79,11 +88,15 @@ export default async function Dashboard() {
     .sort((a: Row, b: Row) => a.shifts.starts_at.localeCompare(b.shifts.starts_at));
   const liveIds = [...new Set((live ?? []).map((l: Row) => l.shift_id))];
   const { data: att } = liveIds.length ? await supabase.from("attendance").select("shift_id, profile_id, clock_in_at, clock_out_at").in("shift_id", liveIds) : { data: [] };
+  const { data: checkCalls } = liveIds.length
+    ? await supabase.from("check_call_schedule").select("shift_id, profile_id, due_at, made_at").in("shift_id", liveIds).gt("ends_at", new Date().toISOString()).order("due_at")
+    : { data: [] };
   const attOf = (l: Row) => (att ?? []).find((a) => a.shift_id === l.shift_id && a.profile_id === l.profile_id);
   const nowMs = Date.now();
   const notIn = (live ?? []).filter((l: Row) => !attOf(l)?.clock_in_at && Date.parse(l.shifts.starts_at) <= nowMs && Date.parse(l.shifts.ends_at) > nowMs)
     .sort((a: Row, b: Row) => a.shifts.starts_at.localeCompare(b.shifts.starts_at));
   const onSite = (live ?? []).filter((l: Row) => attOf(l)?.clock_in_at && !attOf(l)?.clock_out_at);
+  const checkCallOf = (l: Row) => currentCheckCall((checkCalls ?? []).filter((c) => c.shift_id === l.shift_id && c.profile_id === l.profile_id), nowMs).current;
   const startingSoon = (live ?? []).filter((l: Row) => !attOf(l)?.clock_in_at && Date.parse(l.shifts.starts_at) > nowMs);
   const notOut = (live ?? []).filter((l: Row) => attOf(l)?.clock_in_at && !attOf(l)?.clock_out_at && Date.parse(l.shifts.ends_at) < nowMs - 30 * 60000);
   const toCheck = new Map<string, { p: Row; what: string[] }>();
@@ -167,7 +180,7 @@ export default async function Dashboard() {
             {onSite.map((l: Row) => (
               <li key={l.shift_id + l.profile_id} className="py-2 flex items-center gap-3">
                 <Avatar p={l.profiles} />
-                <span className="grow"><span className="font-medium">{name(l.profiles)}</span><span className="block text-slate-600">{l.shifts.sites?.name}</span></span>
+                <span className="grow"><span className="font-medium">{name(l.profiles)}</span><span className="block text-slate-600">{l.shifts.sites?.name}</span><CheckCallStatus call={checkCallOf(l)} now={nowMs} phone={l.profiles.phone} /></span>
                 <span className="text-right text-slate-600 tabular-nums">In at {fmtTime(attOf(l)!.clock_in_at!)}<span className="block text-slate-500">Until {fmtTime(l.shifts.ends_at)}</span></span>
               </li>
             ))}

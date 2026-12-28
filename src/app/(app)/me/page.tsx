@@ -6,6 +6,7 @@ import { addDays, fmtDay, fmtTime, hoursBetween, londonDate } from "@/lib/time";
 import { loadTimesheet } from "@/lib/timesheets";
 import PushSetup from "@/components/PushSetup";
 import { Icon } from "@/components/AppNav";
+import CheckCallButton from "@/components/CheckCallButton";
 import ClockButton from "@/components/ClockButton";
 import PatrolCard from "@/components/PatrolCard";
 import { CHECKPOINT_COLS, VISIT_COLS } from "@/lib/patrol";
@@ -136,6 +137,9 @@ export default async function MyPage() {
         supabase.from("checkpoint_visits").select(VISIT_COLS).eq("shift_id", next.id),
       ])
     : [{ data: null }, { data: null }];
+  const { data: checkCalls } = onShift
+    ? await supabase.from("check_call_schedule").select("due_at, made_at").eq("shift_id", next.id).eq("profile_id", me.id).gt("ends_at", now).order("due_at")
+    : { data: null };
   const askCheck = !!next && !onShift && !next.app.release_requested_at && !next.app.attendance_reply
     && (!!next.app.attendance_check_sent_at || nowMs >= Date.parse(next.starts_at) - 2 * 3600000);
   const applied = available.filter((s: Row) => statusOf.get(s.id) === "applied").length;
@@ -195,6 +199,7 @@ export default async function MyPage() {
               {next.sites?.instructions && <p><b className="text-white">Site instructions:</b> {next.sites.instructions}</p>}
             </div>
           )}
+          {!!checkCalls?.length && <CheckCallButton shiftId={next.id} calls={checkCalls} renderedAt={nowMs} />}
           {askCheck && <AttendanceCheck shiftId={next.id} startsAt={next.starts_at} />}
           {!onShift && next.app.attendance_reply === "yes" && <p className="text-sm text-green-300">✓ You&apos;ve told the office you&apos;ll be there on time.</p>}
           {!onShift && next.app.attendance_reply === "late" && <p className="text-sm text-amber-300">You&apos;ve told the office you&apos;ll be about {next.app.attendance_late_mins} minutes late.</p>}

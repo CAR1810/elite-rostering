@@ -76,7 +76,7 @@ export async function copyLastWeek(week: string) {
   for (const s of data ?? []) if (s.event_id && !newEventIds.has(s.event_id)) newEventIds.set(s.event_id, crypto.randomUUID());
   const rows = (data ?? []).map((s) => ({
     site_id: s.site_id, position_id: s.position_id, officers_needed: s.officers_needed,
-    hourly_rate: s.hourly_rate, notes: s.notes, created_by: me.id, event_name: s.event_name, uniform: s.uniform, job_type: s.job_type, patrol_every_mins: s.patrol_every_mins,
+    hourly_rate: s.hourly_rate, notes: s.notes, created_by: me.id, event_name: s.event_name, uniform: s.uniform, job_type: s.job_type, patrol_every_mins: s.patrol_every_mins, check_call_mins: s.check_call_mins,
     event_id: s.event_id ? newEventIds.get(s.event_id) ?? null : null,
     starts_at: new Date(Date.parse(s.starts_at) + week7).toISOString(),
     ends_at: new Date(Date.parse(s.ends_at) + week7).toISOString(),
@@ -111,7 +111,7 @@ export async function copyShift(shiftId: string, _prev: CopyResult, form: FormDa
   const endOffset = Math.round((Date.parse(londonDate(s.ends_at)) - Date.parse(londonDate(s.starts_at))) / 864e5);
   const rows = dates.map((d) => ({
     site_id: s.site_id, position_id: s.position_id, officers_needed: s.officers_needed,
-    hourly_rate: s.hourly_rate, notes: s.notes, uniform: s.uniform, event_name: s.event_name, job_type: s.job_type, patrol_every_mins: s.patrol_every_mins, created_by: me.id,
+    hourly_rate: s.hourly_rate, notes: s.notes, uniform: s.uniform, event_name: s.event_name, job_type: s.job_type, patrol_every_mins: s.patrol_every_mins, check_call_mins: s.check_call_mins, created_by: me.id,
     starts_at: londonToUtc(d, fmtTime(s.starts_at)).toISOString(),
     ends_at: londonToUtc(addDays(d, endOffset), fmtTime(s.ends_at)).toISOString(),
   }));
@@ -364,6 +364,16 @@ export async function setShiftUniform(shiftId: string, form: FormData) {
   await requireManager();
   const supabase = await createClient();
   const { error } = await supabase.from("shifts").update({ uniform: uniformFromForm(form) }).eq("id", shiftId);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/shifts/${shiftId}`);
+}
+
+/** How often staff on this shift make check calls (0 = off). Fixed once the shift starts, so the record stays true. */
+export async function setShiftCheckCalls(shiftId: string, form: FormData) {
+  await requireManager();
+  const supabase = await createClient();
+  const { error } = await supabase.from("shifts").update({ check_call_mins: Number(form.get("check_call_mins")) })
+    .eq("id", shiftId).gt("starts_at", new Date().toISOString());
   if (error) throw new Error(error.message);
   revalidatePath(`/shifts/${shiftId}`);
 }
