@@ -1,5 +1,6 @@
 import UniformPicker from "@/components/UniformPicker";
 import { JOB_TYPES } from "@/lib/jobType";
+import { CHECK_CALL_OPTIONS } from "@/lib/checkCalls";
 // Shared form fields for adding and editing a site.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default function SiteFields({ site, positions }: { site?: any; positions: { id: string; name: string }[] }) {
@@ -22,6 +23,13 @@ export default function SiteFields({ site, positions }: { site?: any; positions:
           <select id="job_type" name="job_type" defaultValue={site?.job_type ?? ""} className="input">
             <option value="">—</option>
             {JOB_TYPES.map((t) => <option key={t}>{t}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="check_call_mins">Check calls</label>
+          <select id="check_call_mins" name="check_call_mins" defaultValue={site?.check_call_mins ?? ""} className="input">
+            <option value="">Off</option>
+            {CHECK_CALL_OPTIONS.map(([mins, label]) => <option key={mins} value={mins}>{label}</option>)}
           </select>
         </div>
       </div>
