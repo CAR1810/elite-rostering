@@ -8,7 +8,7 @@ import { fmtDay, fmtTime } from "@/lib/time";
 const TABLE_LABEL: Record<string, string> = {
   profiles: "Staff record", bank_details: "Bank details", sia_licences: "SIA licence", vetting_files: "BS 7858 file",
   staff_certificates: "Certificate", shifts: "Shift", shift_applications: "Booking", attendance: "Clock in/out or timesheet",
-  clients: "Client", sites: "Site", site_rates: "Site rates", staff_identity: "NI, passport and next of kin", staff_reports: "Staff information report", shift_charges: "Shift charge rate", incidents: "Incident review",
+  clients: "Client", sites: "Site", site_rates: "Site rates", staff_identity: "NI, passport and next of kin", staff_reports: "Staff information report", shift_charges: "Shift charge rate", site_checkpoints: "Patrol checkpoint", incidents: "Incident review",
 };
 const ACTION_LABEL: Record<string, string> = { insert: "Added", update: "Changed", delete: "Deleted", export: "Ran" };
 
