@@ -131,6 +131,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
       { href: "/patrols", label: "Patrols", icon: "pin" },
       { href: "/panic", label: "Panic alerts", icon: "alarm" },
       { href: "/incidents", label: "Incidents", icon: "flag" },
+      { href: "/site-report", label: "Site report for clients", icon: "report" },
       { href: "/staff/report", label: "Staff details for clients", icon: "report" },
     ] },
     { title: "Money", items: [
