@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { checklist, findGaps, identityDone, profileSteps } from "@/lib/vetting";
+import { checklist, findGaps, identityDone, profileSteps, shareCodeToCheck } from "@/lib/vetting";
 import AddressCoverage from "@/components/AddressCoverage";
 import Avatar from "@/components/Avatar";
 import IdentityFields from "@/components/IdentityFields";
 import PasswordLink from "@/components/PasswordLink";
-import { addAddress, addCertificate, addHistory, addSia, deleteAddress, deleteCertificate, verifySia, saveBank, saveIdentity, saveVetting, updateReference, updateStaff } from "../actions";
+import RightToWorkForm from "@/components/RightToWorkForm";
+import { addAddress, addCertificate, addHistory, addSia, deleteAddress, deleteCertificate, verifySia, saveBank, saveIdentity, saveRightToWork, saveVetting, updateReference, updateStaff } from "../actions";
 
 const uk = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
 
@@ -44,7 +45,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
     p.photo_path,
     ...(sia ?? []).flatMap((l) => [l.badge_photo_path, l.badge_back_path]),
     ...(certs ?? []).map((c) => c.file_path),
-    ...(vetting?.id_document_paths ?? []), ...(vetting?.proof_of_address_paths ?? []), ...(vetting?.rtw_document_paths ?? []),
+    ...(vetting?.id_document_paths ?? []), ...(vetting?.proof_of_address_paths ?? []), ...(vetting?.rtw_document_paths ?? []), ...(vetting?.rtw_check_paths ?? []),
   ].filter(Boolean) as string[];
   const signed = paths.length ? (await supabase.storage.from("staff-documents").createSignedUrls(paths, 3600)).data ?? [] : [];
   const url = (path: string | null) => (path ? signed.find((x) => x.path === path)?.signedUrl ?? null : null);
@@ -60,6 +61,9 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
   const outstanding = refs.filter((r: { status: string }) => r.status !== "received").length;
   const list = checklist(vetting, { addresses: addresses ?? [], history: history ?? [], referencesOutstanding: outstanding, hasValidSia, requiresSia });
   const gaps = findGaps(history ?? []);
+  const codeToCheck = shareCodeToCheck(vetting);
+  const rtwExpires = vetting?.rtw_expires_on as string | null | undefined;
+  const rtwDays = rtwExpires ? Math.round((Date.parse(rtwExpires) - Date.parse(today)) / 864e5) : null;
   const { data: hasBank } = await supabase.rpc("staff_has_bank", { p: id });
   const prof = profileSteps({
     profile: p, siaCount: (sia ?? []).length, addresses: addresses ?? [], history: history ?? [],
@@ -114,7 +118,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
         <h2 className="font-semibold">Documents uploaded</h2>
         <div><b>Identity:</b> {docLinks(vetting?.id_document_paths, "ID")}{!(vetting?.id_document_paths ?? []).length && "none"}</div>
         <div><b>Proof of address:</b> {docLinks(vetting?.proof_of_address_paths, "Document")}{!(vetting?.proof_of_address_paths ?? []).length && "none"}</div>
-        <div><b>Right to work:</b> {docLinks(vetting?.rtw_document_paths, "Document")}{!(vetting?.rtw_document_paths ?? []).length && "none"}{vetting?.rtw_share_code && <> · share code <b>{vetting.rtw_share_code}</b> (<a className="underline" target="_blank" href="https://www.gov.uk/view-right-to-work">check it on GOV.UK</a>)</>}</div>
+        <div><b>Right to work:</b> {docLinks(vetting?.rtw_document_paths, "Document")}{!(vetting?.rtw_document_paths ?? []).length && "none"}{vetting?.rtw_share_code && <> · share code <b>{vetting.rtw_share_code}</b> (<a className="underline" href="#right-to-work">{codeToCheck ? "waiting for you to check" : "checked"}</a>)</>}</div>
       </section>
 
       {/* BS 7858 checklist */}
@@ -317,15 +321,43 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
         </form>
       </section>
 
+      {/* Right to work */}
+      <section id="right-to-work" className="card space-y-3 scroll-mt-20">
+        <h2 className="font-semibold">Right to work check</h2>
+        {codeToCheck && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm space-y-2">
+            <p className="font-medium text-amber-700">Share code waiting for you to check</p>
+            <p>Share code: <b className="select-all">{vetting.rtw_share_code}</b> · Date of birth: <b>{p.date_of_birth ? uk(p.date_of_birth) : "not on their record yet, ask them for it"}</b></p>
+            <ol className="list-decimal pl-5 space-y-1">
+              <li>Open the Home Office page and enter the share code and date of birth.</li>
+              <li>Check the photo is them and that they&apos;re allowed to do the work, including any limit on hours.</li>
+              <li>Download the result, then add it below with the expiry date it shows.</li>
+            </ol>
+            <a className="btn inline-block" target="_blank" rel="noopener noreferrer" href="https://right-to-work.service.gov.uk/rtw-view">Check on the Home Office website</a>
+          </div>
+        )}
+        {vetting?.rtw_checked_on ? (
+          <div className="text-sm space-y-1">
+            <p>
+              {codeToCheck ? "Last checked" : "Checked"} on {uk(vetting.rtw_checked_on)}.{" "}
+              {rtwDays === null ? "No time limit."
+                : <span className={rtwDays < 0 ? "text-red-600 font-medium" : rtwDays <= 90 ? "text-amber-700 font-medium" : ""}>{rtwDays < 0 ? `Expired ${uk(rtwExpires!)}.` : `Expires ${uk(rtwExpires!)} (${rtwDays} days).`}</span>}
+            </p>
+            {(vetting.rtw_check_paths ?? []).length > 0 && <p><b>Check documents:</b> {docLinks(vetting.rtw_check_paths, "Document")}</p>}
+          </div>
+        ) : !codeToCheck && <p className="text-sm text-slate-600">Not checked yet. British and Irish citizens don&apos;t have a share code, so check their passport instead. For anyone else, ask for a share code.</p>}
+        {/* Remounts when a new code arrives or a check is saved, so the fields never show old values */}
+        <RightToWorkForm key={`${vetting?.rtw_share_code}|${vetting?.rtw_checked_code}|${vetting?.rtw_checked_on}|${rtwExpires}|${(vetting?.rtw_check_paths ?? []).length}`}
+          profileId={id} action={saveRightToWork.bind(null, id)} today={today}
+          shareCode={vetting?.rtw_share_code ?? ""} checkedCode={vetting?.rtw_checked_code ?? ""} documentType={vetting?.rtw_document_type ?? ""}
+          checkedOn={vetting?.rtw_checked_on ?? ""} expiresOn={rtwExpires ?? ""} />
+      </section>
+
       {/* Checks */}
       <form action={saveVetting.bind(null, id)} className="card space-y-4">
         <h2 className="font-semibold">Checks and sign-off</h2>
         <div className="grid sm:grid-cols-3 gap-3">
           <Field label="ID document seen (e.g. passport)" name="id_document_type" value={vetting?.id_document_type} />
-          <Field label="Right to work document" name="rtw_document_type" value={vetting?.rtw_document_type} />
-          <Field label="Share code" name="rtw_share_code" value={vetting?.rtw_share_code} />
-          <Field label="Right to work checked on" name="rtw_checked_on" type="date" value={vetting?.rtw_checked_on} />
-          <Field label="Right to work expires (if limited)" name="rtw_expires_on" type="date" value={vetting?.rtw_expires_on} />
           <Field label="Basic DBS certificate number" name="dbs_certificate_number" value={vetting?.dbs_certificate_number} />
           <Field label="DBS issued on" name="dbs_issued_on" type="date" value={vetting?.dbs_issued_on} />
           <Field label="DBS result" name="dbs_result" value={vetting?.dbs_result} />
