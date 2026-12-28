@@ -32,6 +32,8 @@ export default function ImageUpload({
   async function handle(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const input = e.target;
+    input.setCustomValidity("Wait for the upload to finish."); // so the form can't be sent without it
     setStatus("uploading");
     try {
       const isPdf = file.type === "application/pdf";
@@ -47,7 +49,10 @@ export default function ImageUpload({
       setStatus("done");
       onUploaded?.(key);
     } catch {
+      input.value = "";
       setStatus("error");
+    } finally {
+      input.setCustomValidity("");
     }
   }
 
