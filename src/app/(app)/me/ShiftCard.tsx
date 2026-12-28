@@ -22,6 +22,7 @@ export default function ShiftCard({ s, children }: { s: Row; children?: React.Re
           <div className="font-semibold text-base tabular-nums">{fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} <span className="font-normal text-slate-500 text-sm">· {hoursBetween(s.starts_at, s.ends_at).toFixed(1)} hrs</span></div>
           <div className="font-medium">{s.sites?.name}</div>
           <div className="text-slate-600">{s.positions?.name}</div>
+          {s.job_type && <div className="font-medium text-slate-700">{s.job_type}</div>}
           <div className="text-slate-500">{s.sites?.address}, {s.sites?.postcode}</div>
         </div>
         {s.hourly_rate && <div className="shrink-0 text-right font-semibold">£{Number(s.hourly_rate).toFixed(2)}<div className="text-xs font-normal text-slate-500">per hour</div></div>}

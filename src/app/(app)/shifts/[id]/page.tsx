@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDay, fmtTime, hoursBetween } from "@/lib/time";
-import { assignStaff, cancelShift, decide, decideRelease, sendOffers, setShiftRates, setShiftUniform } from "../actions";
+import { assignStaff, cancelShift, decide, decideRelease, sendOffers, setShiftJobType, setShiftRates, setShiftUniform } from "../actions";
 import UniformPicker from "@/components/UniformPicker";
+import { JOB_TYPES } from "@/lib/jobType";
 import { messageShift } from "../../messages/actions";
 import { replyOf } from "@/lib/replies";
 import { RemindButton, chasedText } from "@/components/RemindButton";
@@ -81,6 +82,14 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
         <p>{fmtDay(s.starts_at)}, {fmtTime(s.starts_at)}–{fmtTime(s.ends_at)} ({hoursBetween(s.starts_at, s.ends_at).toFixed(2)} hours)</p>
         <p className="text-sm text-slate-600">{s.sites?.address}, {s.sites?.postcode}</p>
         {s.notes && <p className="text-sm">Notes: {s.notes}</p>}
+        <form action={setShiftJobType.bind(null, id)} className="flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor="job_type">Job type:</label>
+          <select key={s.job_type} id="job_type" name="job_type" defaultValue={s.job_type ?? ""} required className="input w-44">
+            <option value="" disabled>Not set</option>
+            {JOB_TYPES.map((t) => <option key={t}>{t}</option>)}
+          </select>
+          <button className="btn-secondary">Save job type</button>
+        </form>
         <p className="text-sm">Uniform: {s.uniform ?? <span className="text-amber-700">not set</span>}</p>
         <details className="text-sm">
           <summary className="cursor-pointer underline text-slate-600">Change uniform for this shift</summary>

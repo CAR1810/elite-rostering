@@ -167,7 +167,7 @@ export default async function MyPage() {
           <div>
             <div className="text-5xl font-medium tracking-tight tabular-nums">{fmtTime(next.starts_at)}<span className="text-slate-400"> – {fmtTime(next.ends_at)}</span></div>
             <div className="mt-1 text-lg font-medium">{next.sites?.name}</div>
-            <div className="text-sm text-slate-300">{next.positions?.name} · {hoursBetween(next.starts_at, next.ends_at).toFixed(1)} hours{next.hourly_rate ? ` · £${Number(next.hourly_rate).toFixed(2)}/hr` : ""}</div>
+            <div className="text-sm text-slate-300">{next.positions?.name}{next.job_type ? ` · ${next.job_type}` : ""} · {hoursBetween(next.starts_at, next.ends_at).toFixed(1)} hours{next.hourly_rate ? ` · £${Number(next.hourly_rate).toFixed(2)}/hr` : ""}</div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
             <a href={mapsUrl(next)} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-white/10 hover:bg-white/15 px-3 py-2">

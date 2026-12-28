@@ -35,7 +35,7 @@ export default async function CopyShiftPage({ params }: { params: Promise<{ id: 
         {s.event_name && <p className="text-sm font-medium text-slate-700">{s.event_name}</p>}
         <p>{s.positions?.name} · {s.sites?.name}</p>
         <p className="text-sm text-slate-600">{fmtDay(s.starts_at)}, {start}–{fmtTime(s.ends_at)} · {s.officers_needed} staff needed</p>
-        <p className="text-sm text-slate-600">The times, role, rates, uniform and notes are copied too.</p>
+        <p className="text-sm text-slate-600">The times, role, job type, rates, uniform and notes are copied too.</p>
       </div>
       <CopyShiftForm
         shiftId={id} min={min} month={londonDate(s.starts_at) > min ? londonDate(s.starts_at) : min} taken={taken}
