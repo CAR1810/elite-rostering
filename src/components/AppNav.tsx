@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import Brand from "@/components/Brand";
 
 type IconName = "home" | "rota" | "calendar" | "clock" | "money" | "people" | "send" | "building" | "log" | "chat" | "user" | "key" | "menu" | "briefcase" | "out" | "x" | "help" | "flag" | "report";
 
@@ -30,7 +31,7 @@ const PATHS: Record<IconName, string> = {
 
 export function Icon({ name, className = "w-5 h-5" }: { name: IconName; className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
       <path d={PATHS[name]} />
     </svg>
   );
@@ -57,15 +58,6 @@ function SignOut({ className }: { className: string }) {
   );
 }
 
-function Brand({ light = true }: { light?: boolean }) {
-  return (
-    <span className="flex items-center gap-2 font-semibold tracking-tight">
-      <span className={`grid place-items-center w-8 h-8 rounded-lg text-xs font-bold ${light ? "bg-white text-slate-900" : "bg-slate-900 text-white"}`}>ES</span>
-      <span className="leading-tight">Elite Rota</span>
-    </span>
-  );
-}
-
 export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, firstName }: {
   isManager: boolean; isAdmin: boolean; officeUnread: number; myUnread: number; firstName: string;
 }) {
@@ -83,7 +75,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
     ];
     return (
       <>
-        <header className="bg-slate-900 text-white pt-[env(safe-area-inset-top)]">
+        <header className="on-dark bg-slate-900 text-white pt-[env(safe-area-inset-top)]">
           <div className="max-w-3xl mx-auto px-4 h-14 flex items-center gap-6">
             <Link href="/me"><Brand /></Link>
             <nav className="hidden md:flex items-center gap-1 text-sm">
@@ -103,9 +95,8 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
             {tabs.map((t) => {
               const on = isActive(path, t, tabs);
               return (
-                <Link key={t.href} href={t.href} className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${on ? "text-slate-900" : "text-slate-500"}`}>
-                  {on && <span className="absolute top-0 h-0.5 w-10 bg-slate-900 rounded-full" />}
-                  <Icon name={t.icon} className="w-6 h-6" />
+                <Link key={t.href} href={t.href} className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${on ? "text-slate-900" : "text-slate-600"}`}>
+                  <span className={`rounded-full px-4 py-0.5 transition-colors ${on ? "bg-hivis" : ""}`}><Icon name={t.icon} className="w-6 h-6" /></span>
                   {t.label}
                   {t.badge ? <span className="absolute top-1 left-1/2 ml-2"><Badge n={t.badge} /></span> : null}
                 </Link>
@@ -156,9 +147,9 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
     <div className="space-y-5">
       {groups.map((g) => (
         <div key={g.title}>
-          <div className="px-3 mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.title}</div>
+          <div className="px-3 mb-1 text-xs text-slate-400">{g.title}</div>
           {g.items.map((i) => (
-            <Link key={i.href} href={i.href} className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm ${isActive(path, i, all) ? "bg-white/10 text-white font-medium" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}>
+            <Link key={i.href} href={i.href} className={`flex items-center gap-3 px-3 py-1.5 rounded-lg text-sm transition-colors ${isActive(path, i, all) ? "bg-white/10 text-white font-medium [&>svg]:text-hivis" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}>
               <Icon name={i.icon} /> <span className="grow">{i.label}</span> <Badge n={i.badge} />
             </Link>
           ))}
@@ -170,7 +161,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
   return (
     <>
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-60 flex-col bg-slate-900 text-white">
+      <aside className="on-dark hidden lg:flex fixed inset-y-0 left-0 w-60 flex-col bg-slate-900 text-white">
         <div className="h-16 px-5 flex items-center"><Link href="/dashboard"><Brand /></Link></div>
         <nav className="grow overflow-y-auto px-2 pb-4">{list}</nav>
         <div className="border-t border-white/10 px-5 py-3 text-sm flex items-center justify-between">
@@ -180,7 +171,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
       </aside>
 
       {/* Phone / tablet top bar */}
-      <header className="lg:hidden bg-slate-900 text-white pt-[env(safe-area-inset-top)] sticky top-0 z-30">
+      <header className="on-dark lg:hidden bg-slate-900 text-white pt-[env(safe-area-inset-top)] sticky top-0 z-30">
         <div className="px-4 h-14 flex items-center">
           <Link href="/dashboard"><Brand /></Link>
         </div>
@@ -192,17 +183,15 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
           {tabs.map((t) => {
             const on = isActive(path, t, all) && !open;
             return (
-              <Link key={t.href} href={t.href} className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${on ? "text-slate-900" : "text-slate-500"}`}>
-                {on && <span className="absolute top-0 h-0.5 w-10 bg-slate-900 rounded-full" />}
-                <Icon name={t.icon} className="w-6 h-6" />
+              <Link key={t.href} href={t.href} className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${on ? "text-slate-900" : "text-slate-600"}`}>
+                <span className={`rounded-full px-4 py-0.5 transition-colors ${on ? "bg-hivis" : ""}`}><Icon name={t.icon} className="w-6 h-6" /></span>
                 {t.label}
                 {t.badge ? <span className="absolute top-1 left-1/2 ml-2"><Badge n={t.badge} /></span> : null}
               </Link>
             );
           })}
-          <button onClick={() => setOpen(!open)} className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${open || moreActive ? "text-slate-900" : "text-slate-500"}`}>
-            {(open || moreActive) && <span className="absolute top-0 h-0.5 w-10 bg-slate-900 rounded-full" />}
-            <Icon name={open ? "x" : "menu"} className="w-6 h-6" />
+          <button onClick={() => setOpen(!open)} className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${open || moreActive ? "text-slate-900" : "text-slate-600"}`}>
+            <span className={`rounded-full px-4 py-0.5 transition-colors ${open || moreActive ? "bg-hivis" : ""}`}><Icon name={open ? "x" : "menu"} className="w-6 h-6" /></span>
             More
           </button>
         </div>
@@ -212,7 +201,7 @@ export default function AppNav({ isManager, isAdmin, officeUnread, myUnread, fir
       {open && (
         <div className="lg:hidden fixed inset-0 z-30" onClick={() => setOpen(false)}>
           <div className="absolute inset-0 bg-black/40" />
-          <div className="absolute bottom-0 inset-x-0 max-h-[80vh] overflow-y-auto rounded-t-2xl bg-slate-900 text-white px-2 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+          <div className="absolute bottom-0 inset-x-0 max-h-[80vh] overflow-y-auto rounded-t-2xl on-dark bg-slate-900 text-white px-2 pt-4 pb-[calc(5rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
             {list}
             <div className="mt-5 border-t border-white/10 pt-3 px-3 flex items-center justify-between text-sm">
               <span className="text-slate-400">Signed in as {firstName}</span>

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { checklist, findGaps, identityDone, profileSteps } from "@/lib/vetting";
+import Avatar from "@/components/Avatar";
 import IdentityFields from "@/components/IdentityFields";
 import PasswordLink from "@/components/PasswordLink";
 import { addAddress, addCertificate, addHistory, addSia, deleteCertificate, verifySia, saveBank, saveIdentity, saveVetting, updateReference, updateStaff } from "../actions";
@@ -70,7 +71,7 @@ export default async function StaffDetail({ params }: { params: Promise<{ id: st
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {url(p.photo_path) ? <img src={url(p.photo_path)!} alt="" className="w-20 h-20 rounded-full object-cover border" /> : <div className="w-20 h-20 rounded-full bg-slate-200" />}
+        {url(p.photo_path) ? <img src={url(p.photo_path)!} alt="" className="w-20 h-20 rounded-full object-cover border" /> : <Avatar p={p} className="w-20 h-20 text-2xl bg-slate-200" />}
         <div>
           <h1 className="text-2xl font-semibold">{p.first_name} {p.last_name}</h1>
           <div className="flex gap-2 mt-1">

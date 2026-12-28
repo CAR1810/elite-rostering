@@ -30,7 +30,7 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
   ]);
   const appBy = new Map((apps ?? []).map((a) => [`${a.shift_id}:${a.profile_id}`, a]));
 
-  const tabCls = (t: string) => `px-3 py-1.5 rounded ${tab === t ? "bg-slate-900 text-white" : "bg-slate-100"}`;
+  const tabCls = (t: string) => `tab ${tab === t ? "tab-on" : ""}`;
 
   return (
     <div className="space-y-4">

@@ -64,7 +64,7 @@ export default async function FinancialsPage({ searchParams }: { searchParams: P
       <td className="p-2 text-right">{l.hours.toFixed(2)}</td>
       <td className="p-2 text-right">{money(l.charge)}</td>
       <td className="p-2 text-right">{money(l.pay)}</td>
-      <td className={`p-2 text-right font-medium ${l.charge - l.pay < 0 ? "text-red-600" : ""}`}>{money(l.charge - l.pay)}</td>
+      <td className={`p-2 text-right ${l.charge - l.pay < 0 ? "text-red-600" : ""}`}>{money(l.charge - l.pay)}</td>
       <td className="p-2 text-right">{pct(l.charge - l.pay, l.charge)}</td>
     </>
   );
@@ -80,13 +80,13 @@ export default async function FinancialsPage({ searchParams }: { searchParams: P
           <div><label className="label">To</label><input type="date" name="to" defaultValue={to} className="input" /></div>
           <input type="hidden" name="basis" value={basis} />
           <button className="btn">Show</button>
-          <div className="flex flex-wrap gap-2 text-sm ml-2">
+          <div className="flex flex-wrap gap-2 text-sm ml-2 pb-2">
             {presets.map(([label, f, t]) => <Link key={label} href={`/financials?${new URLSearchParams({ from: f, to: t, basis })}`} className="underline">{label}</Link>)}
           </div>
         </form>
-        <div className="flex gap-2 text-sm">
-          <Link href={href({ basis: "approved" })} className={`px-3 py-1.5 rounded ${basis === "approved" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>Approved timesheets</Link>
-          <Link href={href({ basis: "forecast" })} className={`px-3 py-1.5 rounded ${basis === "forecast" ? "bg-slate-900 text-white" : "bg-slate-100"}`}>Forecast (all booked shifts)</Link>
+        <div className="flex flex-wrap gap-1 text-sm">
+          <Link href={href({ basis: "approved" })} className={`tab ${basis === "approved" ? "tab-on" : ""}`}>Approved timesheets</Link>
+          <Link href={href({ basis: "forecast" })} className={`tab ${basis === "forecast" ? "tab-on" : ""}`}>Forecast (all booked shifts)</Link>
         </div>
         <p className="text-xs text-slate-500">
           {basis === "approved"
@@ -96,10 +96,10 @@ export default async function FinancialsPage({ searchParams }: { searchParams: P
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="card"><div className="text-sm text-slate-600">Charged to clients</div><div className="text-2xl font-semibold">{money(total.charge)}</div></div>
-        <div className="card"><div className="text-sm text-slate-600">Paid to officers</div><div className="text-2xl font-semibold">{money(total.pay)}</div></div>
-        <div className="card"><div className="text-sm text-slate-600">Gross profit</div><div className={`text-2xl font-semibold ${profit < 0 ? "text-red-600" : "text-green-700"}`}>{money(profit)}</div></div>
-        <div className="card"><div className="text-sm text-slate-600">Margin</div><div className="text-2xl font-semibold">{pct(profit, total.charge)}</div><div className="text-xs text-slate-500">{total.hours.toFixed(2)} hours, {total.shifts} shifts</div></div>
+        <div className="card"><div className="text-sm text-slate-600">Charged to clients</div><div className="text-2xl font-medium tabular-nums mt-1">{money(total.charge)}</div></div>
+        <div className="card"><div className="text-sm text-slate-600">Paid to officers</div><div className="text-2xl font-medium tabular-nums mt-1">{money(total.pay)}</div></div>
+        <div className="card"><div className="text-sm text-slate-600">Gross profit</div><div className={`text-2xl font-medium tabular-nums mt-1 ${profit < 0 ? "text-red-600" : "text-green-700"}`}>{money(profit)}</div></div>
+        <div className="card"><div className="text-sm text-slate-600">Margin</div><div className="text-2xl font-medium tabular-nums mt-1">{pct(profit, total.charge)}</div><div className="text-xs text-slate-500">{total.hours.toFixed(2)} hours, {total.shifts} shifts</div></div>
       </div>
 
       {missing.length > 0 && (

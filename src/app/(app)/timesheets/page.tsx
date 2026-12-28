@@ -47,7 +47,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
           <div><label className="label">To</label><input type="date" name="to" defaultValue={to} className="input" /></div>
           <input type="hidden" name="show" value={show} />
           <button className="btn">Show</button>
-          <div className="flex flex-wrap gap-2 text-sm ml-2">
+          <div className="flex flex-wrap gap-2 text-sm ml-2 pb-2">
             {presets.map(([label, f, t]) => <Link key={label} href={`/timesheets?from=${f}&to=${t}`} className="underline">{label}</Link>)}
           </div>
         </form>
@@ -66,9 +66,9 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
         </div>
       </div>
 
-      <div className="flex gap-2 text-sm">
+      <div className="flex flex-wrap gap-1 text-sm">
         {[["all", "All"], ["approve", `Ready to approve (${toApprove.length})`], ["fix", `Needs fixing (${needsFix.length})`], ["approved", "Approved"]].map(([k, label]) => (
-          <Link key={k} href={q({ show: k })} className={`px-3 py-1.5 rounded ${show === k ? "bg-slate-900 text-white" : "bg-slate-100"}`}>{label}</Link>
+          <Link key={k} href={q({ show: k })} className={`tab ${show === k ? "tab-on" : ""}`}>{label}</Link>
         ))}
       </div>
 
@@ -95,14 +95,14 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
                   <td className="p-2 whitespace-nowrap">{fmtTime(r.rosteredStart)}–{fmtTime(r.rosteredEnd)}</td>
                   <td className="p-2 whitespace-nowrap">{r.clockIn ? fmtTime(r.clockIn) : <span className="text-red-600">{ended ? "None" : "–"}</span>}{r.originalIn && r.clockIn !== r.originalIn && <div className="text-xs text-slate-500 line-through">{fmtTime(r.originalIn)}</div>}{r.sentLate && <div className="text-[11px] text-amber-700" title="No signal at the time: clock time taken from the phone and sent later">sent later</div>}</td>
                   <td className="p-2 whitespace-nowrap">{r.clockOut ? fmtTime(r.clockOut) : <span className="text-red-600">{ended ? "None" : "–"}</span>}{r.originalOut && r.clockOut !== r.originalOut && <div className="text-xs text-slate-500 line-through">{fmtTime(r.originalOut)}</div>}</td>
-                  <td className="p-2">{r.breakMinutes ? `${r.breakMinutes} min` : "–"}</td>
+                  <td className="p-2 whitespace-nowrap">{r.breakMinutes ? `${r.breakMinutes} min` : "–"}</td>
                   <td className="p-2 font-medium">{r.hours?.toFixed(2) ?? "–"}</td>
                   <td className="p-2">{r.hours !== null && r.rate !== null ? money(r.hours * r.rate) : r.rate === null ? <span className="text-amber-700">No rate</span> : "–"}</td>
                   <td className="p-2 min-w-48">
                     {r.approved
-                      ? <div className="flex gap-2 items-center"><span className="text-green-700 font-medium">Approved</span><form action={unapprove.bind(null, k)}><button className="text-xs underline">undo</button></form></div>
-                      : r.hours !== null ? <span className="text-amber-700">Ready to approve</span>
-                      : ended ? <span className="text-red-600">Needs fixing</span> : <span className="text-slate-500">Upcoming</span>}
+                      ? <div className="flex gap-2 items-center"><span className="pill pill-green">Approved</span><form action={unapprove.bind(null, k)}><button className="text-xs underline">undo</button></form></div>
+                      : r.hours !== null ? <span className="pill pill-amber">Ready to approve</span>
+                      : ended ? <span className="pill pill-red">Needs fixing</span> : <span className="pill">Upcoming</span>}
                     {r.adjustReason && <div className="text-xs text-slate-500">Changed: {r.adjustReason}</div>}
                     {!r.approved && Date.parse(r.rosteredStart) <= now && (
                       <details className="mt-1">

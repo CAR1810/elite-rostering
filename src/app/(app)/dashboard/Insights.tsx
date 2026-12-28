@@ -133,7 +133,7 @@ export default async function Insights() {
                   <div className="w-full max-w-4 rounded-t" style={{ height: `${(w.charge / top) * 100}%`, background: CHARGED }} />
                   <div className="w-full max-w-4 rounded-t" style={{ height: `${(w.pay / top) * 100}%`, background: PAID }} />
                 </div>
-                <div className="mt-1 text-center text-[11px] leading-tight text-slate-600">{shortDay(w.start)}</div>
+                <div className="mt-1 text-center text-[11px] leading-tight text-slate-600">{shortDay(w.start).split(" ").map((t) => <span key={t} className="block sm:inline">{t} </span>)}</div>
               </div>
             ))}
           </Plot>
