@@ -4,6 +4,10 @@ name: Phone apps
 on:
   pull_request:
     paths: ["mobile/**", ".github/workflows/mobile.yml"]
+# A newer push replaces the old run: Macs are scarce
+concurrency:
+  group: phone-apps-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 defaults:
@@ -44,7 +48,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: android-screenshot, path: mobile/android.png }
   iphone:
-    runs-on: macos-latest
+    # The only label with Xcode 27, which Capacitor 9 needs
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
