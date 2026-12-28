@@ -7,7 +7,7 @@ const DAY = 864e5;
 const toTime = (d: string | null) => (d ? Date.parse(d) : Date.now());
 
 /** Gaps over 31 days in the last 5 years that are not covered by any entry. */
-export function findGaps(entries: HistoryEntry[], years = 5) {
+export function findGaps(entries: Address[], years = 5) {
   const start = Date.now() - years * 365.25 * DAY;
   const spans = entries
     .map((e) => [Math.max(toTime(e.from_date), start), toTime(e.to_date)] as const)
@@ -24,8 +24,8 @@ export function findGaps(entries: HistoryEntry[], years = 5) {
 }
 
 /** True when the entries reach back the full period with no gap over 31 days. */
-export function coversYears(spans: { from_date: string; to_date: string | null }[], years = 5) {
-  return findGaps(spans.map((s) => ({ ...s, kind: "x", gap_explanation: null })), years).length === 0;
+export function coversYears(spans: Address[], years = 5) {
+  return findGaps(spans, years).length === 0;
 }
 
 export type Vetting = Record<string, unknown>;
