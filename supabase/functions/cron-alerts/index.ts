@@ -1,4 +1,6 @@
 // Runs every 5 minutes (pg_cron). Sends:
+// - all managers a panic alarm as soon as an officer presses the panic button (the database runs this at
+//   once, then every minute) until a manager answers it or the officer says they're safe
 // - officers an "Are you still attending, on time?" check 2 hours before (Yes / No buttons); managers are
 //   told if there's no answer an hour later, or the officer says they're running late
 // - officers and all managers an alert when someone hasn't clocked in 10 minutes after the start
@@ -82,6 +84,28 @@ Deno.serve(async (req) => {
 
   const managers = (await sql`select id from public.profiles where active and role in ('admin','manager')`).map((r) => r.id);
   const log: string[] = [];
+
+  // 0. Panic button. First, so nothing else here can hold it up.
+  const panics = await sql`
+    select pa.id, pa.raised_at, pa.safe_at, pa.acknowledged_at, si.name as site, p.first_name, p.last_name, p.phone
+    from public.panic_alerts pa join public.shifts sh on sh.id = pa.shift_id join public.sites si on si.id = sh.site_id
+    join public.profiles p on p.id = pa.profile_id
+    where pa.closed_at is null and pa.raised_at > now() - interval '6 hours'`;
+  for (const r of panics) {
+    const who = `${r.first_name} ${r.last_name}`.trim();
+    const call = r.phone ? ` Call ${r.phone}.` : "";
+    const mins = Math.floor((Date.now() - new Date(r.raised_at).getTime()) / 60000);
+    const extra = { tag: `panic-${r.id}`, urgent: true };
+    if (r.safe_at) {
+      if (await once(`panicsafe:${r.id}`)) {
+        await push(managers, "Panic alert: officer says they're safe", `${who} at ${r.site} pressed "I'm safe" at ${time(r.safe_at)}. Speak to them to be sure, then close the alert.${call}`, "/panic", extra);
+        log.push(`panicsafe ${r.id}`);
+      }
+    } else if (!r.acknowledged_at && await once(`panic:${r.id}:${mins}`)) {
+      await push(managers, "PANIC ALERT", `${who} at ${r.site} pressed the panic button at ${time(r.raised_at)}.${call} Open to see where they are and answer it.`, "/panic", extra);
+      log.push(`panic ${r.id} ${mins}`);
+    }
+  }
 
   // 1. "Are you still attending?" check 2 hours before, with Yes / No buttons on the notification
   const soon = await sql`
