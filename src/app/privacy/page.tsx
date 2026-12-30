@@ -17,8 +17,8 @@ export default function PrivacyPage() {
       <H>What we hold</H>
       <ul className="list-disc ml-5 space-y-1">
         <li><b>About you:</b> name, contact details, date of birth, photo, addresses, National Insurance number, passport details and next of kin.</li>
-        <li><b>Screening:</b> work and education history, references, identity and right to work documents, SIA licence and the checks BS 7858 needs.</li>
-        <li><b>Work and pay:</b> shifts, availability, holidays, hours, pay rate and bank details.</li>
+        <li><b>Screening:</b> work and education history, references, identity and right to work documents, SIA licence, criminal record checks and declarations, and the other checks BS 7858 needs.</li>
+        <li><b>Work and pay:</b> shifts, availability, holidays, hours, pay rate, bank details, and sickness if you give it as the reason you can&apos;t work.</li>
         <li><b>On shift:</b> clock-in and clock-out photos, check calls, patrols, incident reports, panic alerts and messages with the office.</li>
       </ul>
 
