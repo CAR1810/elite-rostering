@@ -9,6 +9,7 @@ import { addDays, fmtDay, fmtTime, londonDate, londonToUtc } from "@/lib/time";
 import { uniformFromForm } from "@/lib/uniform";
 import { jobTypeFromForm } from "@/lib/jobType";
 import { isStaying } from "@/lib/replies";
+import { REMOVAL_LABEL } from "@/lib/removal";
 
 const str = (f: FormData, k: string) => {
   const v = (f.get(k) ?? "").toString().trim();
@@ -271,6 +272,7 @@ async function standDownIfFilled(shiftId: string, managerId: string) {
   return ids.length;
 }
 
+/** Answer someone who applied. Taking off someone already booked goes through removeStaff, which records why. */
 export async function decide(shiftId: string, profileId: string, status: "confirmed" | "declined", form: FormData) {
   const me = await requireManager();
   const supabase = await createClient();
@@ -290,17 +292,38 @@ export async function decide(shiftId: string, profileId: string, status: "confir
     ? await supabase.from("shift_offers").select("override_reason").eq("shift_id", shiftId).eq("profile_id", profileId).maybeSingle()
     : { data: null };
   const overrideReason = [offer?.override_reason, hoursReason].filter(Boolean).join(" · ");
-  const { error } = await supabase.from("shift_applications")
+  const { data: decided, error } = await supabase.from("shift_applications")
     .update({ status, decided_at: new Date().toISOString(), decided_by: me.id, ...(status === "confirmed" ? { response: "accepted" } : {}),
       ...(overrideReason ? { override_reason: overrideReason } : {}) })
-    .eq("shift_id", shiftId).eq("profile_id", profileId);
+    .eq("shift_id", shiftId).eq("profile_id", profileId).eq("status", "applied").select("profile_id");
   if (error) throw new Error(error.message);
+  if (!decided.length) redirect(`/shifts/${shiftId}?${new URLSearchParams({ confirm_error: "Nothing was changed: that application has already been dealt with." })}`);
   const summary = await shiftSummary(shiftId);
   await sendPush([profileId], status === "confirmed" ? "Shift confirmed" : "Shift not confirmed",
     status === "confirmed" ? `You're booked: ${summary}` : `Sorry, you haven't been chosen for this shift: ${summary}`, "/me");
   if (status === "confirmed") await standDownIfFilled(shiftId, me.id);
   revalidatePath(`/shifts/${shiftId}`);
   redirect(`/shifts/${shiftId}`); // clears any "not confirmed" message
+}
+
+/** Take someone booked off a shift. The reason stays on the booking and in the job's history; staff aren't sent it. */
+export async function removeStaff(shiftId: string, profileId: string, form: FormData) {
+  const me = await requireManager();
+  const supabase = await createClient();
+  const reason = str(form, "removal_reason"), note = str(form, "removal_note");
+  const stop = (why: string) => redirect(`/shifts/${shiftId}?${new URLSearchParams({ confirm_error: why })}`);
+  if (!reason || !(reason in REMOVAL_LABEL)) return stop("Not removed. Choose a reason.");
+  if (reason === "other" && !note) return stop("Not removed. Say what the other reason is.");
+  const { data: removed, error } = await supabase.from("shift_applications")
+    .update({ status: "declined", decided_at: new Date().toISOString(), decided_by: me.id, removal_reason: reason, removal_note: note })
+    .eq("shift_id", shiftId).eq("profile_id", profileId).eq("status", "confirmed").select("profile_id");
+  if (error) throw new Error(error.message);
+  if (!removed.length) return stop("Nothing was changed: they're no longer booked on this shift.");
+  await sendPush([profileId], "You've been taken off a shift", `You're no longer booked on: ${await shiftSummary(shiftId)}. Message the office if you weren't expecting this.`, "/me");
+  revalidatePath("/shifts");
+  revalidatePath("/dashboard");
+  revalidatePath(`/shifts/${shiftId}`);
+  redirect(`/shifts/${shiftId}`); // clears any "not removed" message
 }
 
 export type EditResult = { error?: string; broken?: { name: string; issues: string[] }[] } | null;
@@ -404,7 +427,7 @@ export async function assignStaff(shiftId: string, form: FormData) {
     decided_at: new Date().toISOString(), decided_by: me.id, assigned_manually: true,
     override_reason: problems.length ? `${reason} [Overrode: ${problems.join("; ")}]` : reason,
     response: "pending", responded_at: null, release_reason: null, release_note: null, release_requested_at: null,
-    last_chased_at: null, chase_count: 0,
+    removal_reason: null, removal_note: null, last_chased_at: null, chase_count: 0,
   }, { onConflict: "shift_id,profile_id" });
   if (error) throw new Error(error.message);
   await supabase.from("shift_offers").upsert({ shift_id: shiftId, profile_id: profileId }, { onConflict: "shift_id,profile_id", ignoreDuplicates: true });

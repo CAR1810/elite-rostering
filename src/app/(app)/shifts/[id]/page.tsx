@@ -10,7 +10,10 @@ import { CHECK_CALL_OPTIONS, isLate, isMissed, type CheckCall } from "@/lib/chec
 import { messageShift } from "../../messages/actions";
 import { seenText } from "@/lib/seen";
 import { replyOf } from "@/lib/replies";
+import { removalText } from "@/lib/removal";
 import { RemindButton, chasedText } from "@/components/RemindButton";
+import RemoveStaff from "@/components/RemoveStaff";
+import ShiftHistory from "@/components/ShiftHistory";
 import PatrolReport from "@/components/PatrolReport";
 import OfferPicker, { type Candidate } from "@/components/OfferPicker";
 import { refreshHomeLocations } from "@/lib/geo";
@@ -48,7 +51,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
   const [{ data: candidates }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }, { data: checkCalls }] = await Promise.all([
     supabase.rpc("offer_candidates", { p_shift: id }),
     supabase.from("shift_offers").select("profile_id, seen_at, seen_tracked, profiles!shift_offers_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("sent_at"),
-    supabase.from("shift_applications").select("profile_id, status, applied_at, decided_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, attendance_check_sent_at, attendance_reply, attendance_late_mins, attendance_note, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
+    supabase.from("shift_applications").select("profile_id, status, applied_at, decided_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, removal_reason, removal_note, last_chased_at, chase_count, attendance_check_sent_at, attendance_reply, attendance_late_mins, attendance_note, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
     supabase.from("profiles").select("id, first_name, last_name").eq("active", true).order("last_name"),
     supabase.from("attendance").select("*").eq("shift_id", id),
     supabase.from("check_call_schedule").select("profile_id, due_at, made_at").eq("shift_id", id).order("due_at"),
@@ -184,13 +187,15 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
         {(apps ?? []).map((a: any) => {
           const hours = hoursWarnings.get(a.profile_id) ?? [];
           const warnings = [...doubleBookings(s, otherShifts(a.profile_id)), ...hours];
+          const removed = a.status === "declined" ? removalText(a.removal_reason, a.removal_note) : null;
           // Until they reply themselves, show whether they've seen that they're booked
           const seen = a.status === "confirmed" && !a.responded_at && !a.attendance_reply && !a.release_requested_at ? seenText(offerFor(a.profile_id), a) : null;
           return (
             <div key={a.profile_id} className="border rounded-lg p-3 text-sm flex flex-wrap items-center gap-3">
               <div className="grow">
                 <b>{a.profiles.first_name} {a.profiles.last_name}</b> {a.profiles.phone && <span className="text-slate-500">· {a.profiles.phone}</span>}
-                <div className="text-slate-500">{a.assigned_manually ? "Assigned by a manager" : `Applied ${fmtDay(a.applied_at)} ${fmtTime(a.applied_at)}`} · {({ applied: "Applied, needs your decision", confirmed: "Booked", declined: "Not chosen", withdrawn: "Withdrawn" } as Record<string, string>)[a.status]}</div>
+                <div className="text-slate-500">{a.assigned_manually ? "Assigned by a manager" : `Applied ${fmtDay(a.applied_at)} ${fmtTime(a.applied_at)}`} · {({ removed: "No longer booked", applied: "Applied, needs your decision", confirmed: "Booked", declined: "Not chosen", withdrawn: "Withdrawn" } as Record<string, string>)[removed ? "removed" : a.status]}</div>
+                {removed && <div className="text-red-700 font-medium">Removed {fmtDay(a.decided_at)} {fmtTime(a.decided_at)} · {removed}</div>}
                 {replyOf(a) && <div className={replyOf(a)!.cls}>{replyOf(a)!.text}{a.responded_at && a.response !== "pending" && !a.release_requested_at ? ` · ${fmtDay(a.responded_at)} ${fmtTime(a.responded_at)}` : ""}</div>}
                 {seen && <div className={seen.cls}>{seen.text.replace("Seen", "Booking seen").replace("Not seen", "Booking not seen")}</div>}
                 {a.status === "confirmed" && a.response === "pending" && !a.release_requested_at && (
@@ -235,7 +240,7 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
                 <RemindButton shiftId={id} profileId={a.profile_id} />
               )}
               {a.status === "confirmed" && (
-                <form action={decide.bind(null, id, a.profile_id, "declined")}><button className="btn-secondary">Remove</button></form>
+                <RemoveStaff shiftId={id} profileId={a.profile_id} name={`${a.profiles.first_name} ${a.profiles.last_name}`} clockedIn={Boolean(attFor(a.profile_id)?.clock_in_at)} />
               )}
             </div>
           );
@@ -262,6 +267,8 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
       )}
 
       <PatrolReport shiftId={id} />
+
+      <ShiftHistory shiftId={id} />
 
       {confirmed > 0 && (
         <form action={messageShift.bind(null, id)} className="card space-y-2">

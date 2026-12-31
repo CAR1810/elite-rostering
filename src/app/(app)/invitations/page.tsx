@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireManager } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { removalText } from "@/lib/removal";
 import { seenText } from "@/lib/seen";
 import { fmtDay, fmtTime } from "@/lib/time";
 
@@ -27,7 +28,7 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
     supabase.from("shift_offers")
       .select("shift_id, profile_id, sent_at, seen_at, seen_tracked, override_reason, distance_miles, profiles!shift_offers_profile_id_fkey(id, first_name, last_name), shifts(id, starts_at, ends_at, status, sites(name, clients(name)), positions(name))")
       .order("sent_at", { ascending: false }).limit(500),
-    supabase.from("shift_applications").select("shift_id, profile_id, status, decided_at, assigned_manually"),
+    supabase.from("shift_applications").select("shift_id, profile_id, status, decided_at, assigned_manually, removal_reason, removal_note"),
   ]);
   const appBy = new Map((apps ?? []).map((a) => [`${a.shift_id}:${a.profile_id}`, a]));
 
@@ -74,7 +75,8 @@ export default async function InvitationsPage({ searchParams }: { searchParams: 
               {(offers ?? []).map((o) => {
                 const s = o.shifts as unknown as { id: string; starts_at: string; ends_at: string; status: string; sites: { name: string; clients: { name: string } | null } | null; positions: { name: string } | null } | null;
                 const a = appBy.get(`${o.shift_id}:${o.profile_id}`);
-                const r = a ? RESPONSE[a.status] : null;
+                const removed = a?.status === "declined" ? removalText(a.removal_reason, a.removal_note) : null;
+                const r = removed ? { text: `Removed (${removed})`, cls: "text-red-700" } : a ? RESPONSE[a.status] : null;
                 const seen = seenText(o, a);
                 return (
                   <tr key={`${o.shift_id}:${o.profile_id}`} className="border-t">
