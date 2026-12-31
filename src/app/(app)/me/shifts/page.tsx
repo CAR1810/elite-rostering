@@ -3,6 +3,7 @@ import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import ShiftCard, { Row, SHIFT_SELECT } from "../ShiftCard";
 import { Icon } from "@/components/AppNav";
+import MarkSeen from "@/components/MarkSeen";
 import { applyForShift, withdraw } from "../actions";
 
 export default async function FindWork() {
@@ -10,11 +11,11 @@ export default async function FindWork() {
   const supabase = await createClient();
   const now = new Date().toISOString();
   const [{ data: offers }, { data: apps }] = await Promise.all([
-    supabase.from("shift_offers").select(`shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", now),
+    supabase.from("shift_offers").select(`seen_at, shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", now),
     supabase.from("shift_applications").select("status, shift_id").eq("profile_id", me.id),
   ]);
   const statusOf = new Map((apps ?? []).map((a: Row) => [a.shift_id, a.status]));
-  const available = (offers ?? []).map((o: Row) => o.shifts)
+  const available = (offers ?? []).map((o: Row) => ({ ...o.shifts, seen_at: o.seen_at }))
     .filter((s: Row) => s.status === "open" && !["confirmed", "declined"].includes(statusOf.get(s.id) ?? ""))
     .sort((a: Row, b: Row) => a.starts_at.localeCompare(b.starts_at));
 
@@ -34,6 +35,7 @@ export default async function FindWork() {
       )}
       {available.map((s: Row) => (
         <ShiftCard key={s.id} s={s}>
+          {!s.seen_at && <MarkSeen shiftId={s.id} />}
           {statusOf.get(s.id) === "applied" ? (
             <div className="flex items-center justify-between gap-3 rounded-lg bg-green-50 px-3 py-2">
               <span className="text-green-800 font-medium">Applied, not booked yet. We&apos;ll let you know if you&apos;re confirmed.</span>

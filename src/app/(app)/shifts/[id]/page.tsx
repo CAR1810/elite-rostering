@@ -8,6 +8,7 @@ import UniformPicker from "@/components/UniformPicker";
 import { JOB_TYPES } from "@/lib/jobType";
 import { CHECK_CALL_OPTIONS, isLate, isMissed, type CheckCall } from "@/lib/checkCalls";
 import { messageShift } from "../../messages/actions";
+import { seenText } from "@/lib/seen";
 import { replyOf } from "@/lib/replies";
 import { RemindButton, chasedText } from "@/components/RemindButton";
 import PatrolReport from "@/components/PatrolReport";
@@ -46,8 +47,8 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
   await refreshHomeLocations(supabase);
   const [{ data: candidates }, { data: offers }, { data: apps }, { data: allStaff }, { data: attendance }, { data: checkCalls }] = await Promise.all([
     supabase.rpc("offer_candidates", { p_shift: id }),
-    supabase.from("shift_offers").select("profile_id, sent_at").eq("shift_id", id),
-    supabase.from("shift_applications").select("profile_id, status, applied_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, attendance_check_sent_at, attendance_reply, attendance_late_mins, attendance_note, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
+    supabase.from("shift_offers").select("profile_id, seen_at, seen_tracked, profiles!shift_offers_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("sent_at"),
+    supabase.from("shift_applications").select("profile_id, status, applied_at, decided_at, assigned_manually, override_reason, response, responded_at, release_reason, release_note, release_requested_at, last_chased_at, chase_count, attendance_check_sent_at, attendance_reply, attendance_late_mins, attendance_note, profiles!shift_applications_profile_id_fkey(first_name, last_name, phone)").eq("shift_id", id).order("applied_at"),
     supabase.from("profiles").select("id, first_name, last_name").eq("active", true).order("last_name"),
     supabase.from("attendance").select("*").eq("shift_id", id),
     supabase.from("check_call_schedule").select("profile_id, due_at, made_at").eq("shift_id", id).order("due_at"),
@@ -77,6 +78,9 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
     })));
 
   const offeredIds = new Set((offers ?? []).map((o) => o.profile_id));
+  const offerFor = (pid: string) => (offers ?? []).find((o) => o.profile_id === pid);
+  const noReply = (offers ?? []).filter((o) => !applicantIds.includes(o.profile_id));
+  const pushOff = new Set(((candidates ?? []) as Candidate[]).filter((c) => !c.has_push).map((c) => c.profile_id));
   const confirmed = (apps ?? []).filter((a) => a.status === "confirmed" && a.response !== "declined").length;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const s: any = shift;
@@ -180,12 +184,15 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
         {(apps ?? []).map((a: any) => {
           const hours = hoursWarnings.get(a.profile_id) ?? [];
           const warnings = [...doubleBookings(s, otherShifts(a.profile_id)), ...hours];
+          // Until they reply themselves, show whether they've seen that they're booked
+          const seen = a.status === "confirmed" && !a.responded_at && !a.attendance_reply && !a.release_requested_at ? seenText(offerFor(a.profile_id), a) : null;
           return (
             <div key={a.profile_id} className="border rounded-lg p-3 text-sm flex flex-wrap items-center gap-3">
               <div className="grow">
                 <b>{a.profiles.first_name} {a.profiles.last_name}</b> {a.profiles.phone && <span className="text-slate-500">· {a.profiles.phone}</span>}
                 <div className="text-slate-500">{a.assigned_manually ? "Assigned by a manager" : `Applied ${fmtDay(a.applied_at)} ${fmtTime(a.applied_at)}`} · {({ applied: "Applied, needs your decision", confirmed: "Booked", declined: "Not chosen", withdrawn: "Withdrawn" } as Record<string, string>)[a.status]}</div>
                 {replyOf(a) && <div className={replyOf(a)!.cls}>{replyOf(a)!.text}{a.responded_at && a.response !== "pending" && !a.release_requested_at ? ` · ${fmtDay(a.responded_at)} ${fmtTime(a.responded_at)}` : ""}</div>}
+                {seen && <div className={seen.cls}>{seen.text.replace("Seen", "Booking seen").replace("Not seen", "Booking not seen")}</div>}
                 {a.status === "confirmed" && a.response === "pending" && !a.release_requested_at && (
                   <div className="text-slate-600">{chasedText(a.chase_count, a.last_chased_at) ?? "No reminder sent yet"}. Reminders also go automatically until they reply.</div>
                 )}
@@ -234,6 +241,25 @@ export default async function ShiftDetail({ params, searchParams }: { params: Pr
           );
         })}
       </section>
+
+      {noReply.length > 0 && (
+        <section className="card space-y-2">
+          <h2 className="font-semibold">Offered, no reply yet ({noReply.length})</h2>
+          <p className="text-sm text-slate-600">{noReply.filter((o) => o.seen_at).length} of {noReply.length} have seen it. Seen means the shift came up on their screen in the app. Reading only the pop-up on a locked phone doesn&apos;t count.</p>
+          <ul className="text-sm divide-y">
+            {noReply.map((o) => {
+              const p = o.profiles as unknown as { first_name: string; last_name: string; phone: string | null };
+              const seen = seenText(o);
+              return (
+                <li key={o.profile_id} className="py-1.5 flex flex-wrap justify-between gap-x-3">
+                  <span>{p.first_name} {p.last_name}{p.phone && <span className="text-slate-500"> · {p.phone}</span>}</span>
+                  <span className={seen?.cls ?? "text-slate-500"}>{seen?.text ?? "Not known if seen"}{!o.seen_at && pushOff.has(o.profile_id) && " · notifications off"}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <PatrolReport shiftId={id} />
 
