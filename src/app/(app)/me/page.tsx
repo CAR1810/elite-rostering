@@ -3,12 +3,14 @@ import { createClient } from "@/lib/supabase/server";
 import { VAPID_PUBLIC_KEY } from "@/lib/push";
 import Link from "next/link";
 import { addDays, fmtDay, fmtTime, hoursBetween, londonDate } from "@/lib/time";
+import { seenAt } from "@/lib/seen";
 import { loadTimesheet } from "@/lib/timesheets";
 import PushSetup from "@/components/PushSetup";
 import { Icon } from "@/components/AppNav";
 import CheckCallButton from "@/components/CheckCallButton";
 import ClockButton from "@/components/ClockButton";
 import PanicButton from "@/components/PanicButton";
+import MarkSeen from "@/components/MarkSeen";
 import PatrolCard from "@/components/PatrolCard";
 import { CHECKPOINT_COLS, VISIT_COLS } from "@/lib/patrol";
 import ShiftCard, { Row, SHIFT_SELECT, mapsUrl } from "./ShiftCard";
@@ -82,8 +84,8 @@ export default async function MyPage() {
   const recent = new Date(Date.now() - 4 * 3600000).toISOString();
 
   const [{ data: offers }, { data: apps }, { data: sia }, { data: unavailable }, { data: attendance }] = await Promise.all([
-    supabase.from("shift_offers").select(`shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", now),
-    supabase.from("shift_applications").select(`status, response, release_reason, release_requested_at, attendance_check_sent_at, attendance_reply, attendance_late_mins, shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", recent),
+    supabase.from("shift_offers").select(`seen_at, shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", now),
+    supabase.from("shift_applications").select(`status, response, decided_at, release_reason, release_requested_at, attendance_check_sent_at, attendance_reply, attendance_late_mins, shifts!inner(${SHIFT_SELECT})`).eq("profile_id", me.id).gte("shifts.ends_at", recent),
     supabase.from("sia_licences").select("licence_number, licence_type, expires_on").eq("profile_id", me.id).order("expires_on", { ascending: false }),
     supabase.from("availability").select("day, note").eq("profile_id", me.id).eq("available", false).is("holiday_id", null).gte("day", londonDate(new Date())).order("day"),
     supabase.from("attendance").select("shift_id, clock_in_at, clock_out_at").eq("profile_id", me.id),
@@ -99,6 +101,9 @@ export default async function MyPage() {
   const mine = (apps ?? []).filter((a: Row) => a.status === "confirmed" && a.response !== "declined" && a.shifts.status !== "cancelled")
     .map((a: Row) => ({ ...a.shifts, app: a }))
     .sort((a: Row, b: Row) => a.starts_at.localeCompare(b.starts_at));
+  // Bookings they haven't looked at since being booked
+  const offerOf = new Map((offers ?? []).map((o: Row) => [o.shifts.id, o]));
+  const unseen = (s: Row) => !seenAt(offerOf.get(s.id), s.app);
   // Earnings: this month and last month, from manager-approved timesheets
   const todayStr = londonDate(new Date());
   const monthStart = `${todayStr.slice(0, 7)}-01`;
@@ -166,6 +171,7 @@ export default async function MyPage() {
           <h2 className="flex items-center gap-2 font-semibold">Needs your reply <span className="pill bg-blue-100 text-blue-800">{toReply.length}</span></h2>
           {toReply.map((s: Row) => (
             <ShiftCard key={s.id} s={s}>
+              {unseen(s) && <MarkSeen shiftId={s.id} />}
               <div className="rounded-lg bg-blue-50 px-3 py-2 text-blue-900 font-medium">The office has booked you on this shift. Please accept or decline.</div>
               <div className="flex gap-2">
                 <form action={respondToShift.bind(null, s.id, true)} className="grow"><button className="btn w-full py-3">Accept</button></form>
@@ -189,6 +195,7 @@ export default async function MyPage() {
             <div className="mt-1 text-lg font-medium">{next.sites?.name}</div>
             <div className="text-sm text-slate-300">{next.positions?.name}{next.job_type ? ` · ${next.job_type}` : ""} · {hoursBetween(next.starts_at, next.ends_at).toFixed(1)} hours{next.hourly_rate ? ` · £${Number(next.hourly_rate).toFixed(2)}/hr` : ""}</div>
           </div>
+          {unseen(next) && <MarkSeen key={next.id} shiftId={next.id} />}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
             <a href={mapsUrl(next)} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-white/10 hover:bg-white/15 px-3 py-2">
               <div className="text-xs text-slate-400">Address, tap for directions</div>
@@ -258,6 +265,7 @@ export default async function MyPage() {
           <h2 className="font-semibold">Coming up</h2>
           {later.map((s: Row) => (
             <ShiftCard key={s.id} s={s}>
+              {unseen(s) && <MarkSeen shiftId={s.id} />}
               {s.app.release_requested_at
                 ? <div className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 font-medium">You&apos;ve asked to be released ({RELEASE_LABEL[s.app.release_reason]}). Waiting for the office to reply.</div>
                 : <ReleaseForm shiftId={s.id} />}
