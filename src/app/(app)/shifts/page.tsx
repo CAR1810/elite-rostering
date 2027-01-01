@@ -14,9 +14,9 @@ const STATUS_STYLE: Record<string, string> = {
   cancelled: "border-slate-200 bg-slate-100 line-through opacity-60",
 };
 
-export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
+export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ week?: string; posted?: string; count?: string }> }) {
   await requireManager();
-  const { week: w } = await searchParams;
+  const { week: w, posted, count } = await searchParams;
   const week = weekStart(w);
   const supabase = await createClient();
   const from = londonToUtc(week, "00:00").toISOString();
@@ -45,8 +45,16 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
         <span className="font-medium">Week of {fmtDay(week)}</span>
         <Link className="btn-secondary" href={`/shifts?week=${addDays(week, 7)}`}>Next →</Link>
         <span className="text-sm text-slate-600">{(shifts ?? []).length} shifts · {open} unfilled</span>
-        <Link className="btn-secondary ml-auto" href={`/shifts/copy-week?week=${week}`}>Copy last week into this week</Link>
+        <Link className="btn-secondary ml-auto" href="/shifts/offer">Offer several shifts</Link>
+        <Link className="btn-secondary" href={`/shifts/copy-week?week=${week}`}>Copy last week into this week</Link>
       </div>
+
+      {posted && (
+        <div role="status" className="card flex flex-wrap items-center gap-3 border-green-300 bg-green-50 text-sm">
+          <span>{count === "1" ? "Shift posted." : `${Number(count)} shifts posted.`} Staff don&apos;t know about {count === "1" ? "it" : "them"} until you send {count === "1" ? "it" : "them"} out.</span>
+          <Link className="btn" href={`/shifts/offer?posted=${encodeURIComponent(posted)}`}>{count === "1" ? "Offer it to staff" : `Offer all ${Number(count)} to staff`}</Link>
+        </div>
+      )}
 
       <StaffLegend />
 

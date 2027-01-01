@@ -55,14 +55,15 @@ export async function createShifts(form: FormData) {
       });
     }
   }
-  const { data: made, error } = await supabase.from("shifts").insert(rows).select("id");
+  const { data: made, error } = await supabase.from("shifts").insert(rows).select("id, created_at");
   if (error) throw new Error(error.message);
   const charge = str(form, "charge_rate");
   if (charge && made?.length) {
     await supabase.from("shift_charges").upsert(made.map((m) => ({ shift_id: m.id, charge_rate: charge })));
   }
   revalidatePath("/shifts");
-  redirect(`/shifts?week=${str(form, "week") ?? ""}`);
+  // Shifts posted together share one created_at, which is how the offer page finds them
+  redirect(`/shifts?${new URLSearchParams({ week: str(form, "week") ?? "", posted: made[0].created_at, count: String(made.length) })}`);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
