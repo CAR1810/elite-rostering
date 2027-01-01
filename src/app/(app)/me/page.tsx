@@ -148,7 +148,7 @@ export default async function MyPage() {
     ? await supabase.from("check_call_schedule").select("due_at, made_at").eq("shift_id", next.id).eq("profile_id", me.id).gt("ends_at", now).order("due_at")
     : { data: null };
   const { data: panic } = await supabase.from("panic_alerts")
-    .select("id, raised_at, lat, acknowledged_at")
+    .select("id, raised_at, lat, acknowledged_at, fall")
     .eq("profile_id", me.id).is("safe_at", null).is("closed_at", null).maybeSingle();
   // Any booked shift from 1 hour before to 4 hours after, clocked in or out. Same times as raise_panic().
   const panicShift = mine.find((s: Row) => nowMs >= Date.parse(s.starts_at) - 3600000 && nowMs <= Date.parse(s.ends_at) + 4 * 3600000);

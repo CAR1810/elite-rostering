@@ -1,4 +1,4 @@
--- Self-check for the panic button (migration 0040). Run with psql against a local copy of the database; it undoes itself.
+-- Self-check for the panic button (migrations 0040 and 0048). Run with psql against a local copy of the database; it undoes itself.
 begin;
 do $$
 declare cl uuid; si uuid; po uuid; u uuid := gen_random_uuid(); u2 uuid := gen_random_uuid(); um uuid := gen_random_uuid();
@@ -53,6 +53,10 @@ begin
   exception when check_violation then null; end;
   update public.panic_alerts set closed_at = now(), closed_by = mgr, outcome = 'Police attended' where id = b;
   assert (select closed_at is not null from public.panic_alerts where id = b), 'manager closed it';
+  perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true);
+  a := public.raise_panic(sh, true);
+  assert (select fall from public.panic_alerts where id = a), 'fall alert marked as one';
+  assert not (select fall from public.panic_alerts where id = b), 'a pressed alert is not a fall';
   reset role;
   raise notice 'panic alerts: all passed';
 end $$;

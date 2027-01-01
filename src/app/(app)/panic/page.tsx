@@ -36,15 +36,16 @@ export default async function PanicPage({ searchParams }: { searchParams: Promis
             <div>
               <h2 className="text-lg font-semibold">{a.officer?.first_name} {a.officer?.last_name}</h2>
               <p><Link href={`/shifts/${a.shift_id}`} className="underline">{site?.name}</Link>, {[site?.address, site?.postcode].filter(Boolean).join(", ")}</p>
-              <p className="text-sm text-slate-600">Pressed {fmtDay(a.raised_at)} at {fmtTime(a.raised_at)}</p>
+              <p className="text-sm text-slate-600">{a.fall ? "Fall detected by their phone" : "Pressed"} {fmtDay(a.raised_at)} at {fmtTime(a.raised_at)}</p>
             </div>
+            {live && a.fall && !a.safe_at && <p className="font-medium">They may be hurt and unable to answer. If you can&apos;t reach them, send someone or call 999.</p>}
             {a.safe_at && <p className="text-sm font-medium text-amber-800">Officer pressed &quot;I&apos;m safe&quot; at {fmtTime(a.safe_at)}.{live && " Speak to them to be sure before closing this."}</p>}
             {a.acknowledged_at && <p className="text-sm font-medium text-green-800">{first(a.answered)} answered at {fmtTime(a.acknowledged_at)}.</p>}
             {live && (
               <div className="flex flex-wrap gap-2">
                 {!a.acknowledged_at && <form action={answerPanic.bind(null, a.id)}><button className="btn py-3 bg-red-600 hover:bg-red-700">I&apos;m dealing with this</button></form>}
                 {a.officer?.phone && <a href={`tel:${a.officer.phone}`} className="btn-secondary py-3">Call {a.officer.phone}</a>}
-                {a.lat !== null && <a href={`https://www.google.com/maps/search/?api=1&query=${a.lat},${a.lng}`} target="_blank" rel="noopener noreferrer" className="btn-secondary py-3">Where they were when they pressed it{a.accuracy_m !== null && ` (within ${a.accuracy_m} m)`}</a>}
+                {a.lat !== null && <a href={`https://www.google.com/maps/search/?api=1&query=${a.lat},${a.lng}`} target="_blank" rel="noopener noreferrer" className="btn-secondary py-3">Where they were at the time{a.accuracy_m !== null && ` (within ${a.accuracy_m} m)`}</a>}
               </div>
             )}
             {live && a.lat === null && <p className="text-sm">No location from their phone. Use the site address above.</p>}
@@ -59,7 +60,7 @@ export default async function PanicPage({ searchParams }: { searchParams: Promis
           </section>
         );
       })}
-      {!rows.length && <p className="card text-sm text-slate-500">{all ? "The panic button hasn't been used." : "No open alerts."}</p>}
+      {!rows.length && <p className="card text-sm text-slate-500">{all ? "No panic or fall alerts yet." : "No open alerts."}</p>}
     </div>
   );
 }

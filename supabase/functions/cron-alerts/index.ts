@@ -1,5 +1,5 @@
 // Runs every 5 minutes (pg_cron). Sends:
-// - all managers a panic alarm as soon as an officer presses the panic button (the database runs this at
+// - all managers a panic alarm as soon as an officer presses the panic button or their phone detects a fall (the database runs this at
 //   once, then every minute) until a manager answers it or the officer says they're safe
 // - officers an "Are you still attending, on time?" check 2 hours before (Yes / No buttons); managers are
 //   told if there's no answer an hour later, or the officer says they're running late
@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
 
   // 0. Panic button. First, so nothing else here can hold it up.
   const panics = await sql`
-    select pa.id, pa.raised_at, pa.safe_at, pa.acknowledged_at, si.name as site, p.first_name, p.last_name, p.phone
+    select pa.id, pa.raised_at, pa.safe_at, pa.acknowledged_at, pa.fall, si.name as site, p.first_name, p.last_name, p.phone
     from public.panic_alerts pa join public.shifts sh on sh.id = pa.shift_id join public.sites si on si.id = sh.site_id
     join public.profiles p on p.id = pa.profile_id
     where pa.closed_at is null and pa.raised_at > now() - interval '6 hours'`;
@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
         log.push(`panicsafe ${r.id}`);
       }
     } else if (!r.acknowledged_at && await once(`panic:${r.id}:${mins}`)) {
-      await push(managers, "PANIC ALERT", `${who} at ${r.site} pressed the panic button at ${time(r.raised_at)}.${call} Open to see where they are and answer it.`, "/panic", extra);
+      await push(managers, r.fall ? "FALL ALERT" : "PANIC ALERT", `${who} at ${r.site} ${r.fall ? "may have fallen and be hurt. Their phone detected it" : "pressed the panic button"} at ${time(r.raised_at)}.${call} Open to see where they are and answer it.`, "/panic", extra);
       log.push(`panic ${r.id} ${mins}`);
     }
   }

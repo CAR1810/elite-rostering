@@ -19,13 +19,14 @@ export default function PrivacyPage() {
         <li><b>About you:</b> name, contact details, date of birth, photo, addresses, National Insurance number, passport details and next of kin.</li>
         <li><b>Screening:</b> work and education history, references, identity and right to work documents, SIA licence, criminal record checks and declarations, and the other checks BS 7858 needs.</li>
         <li><b>Work and pay:</b> shifts, when you saw them in the app, availability, holidays, hours, pay rate, bank details, and sickness if you give it as the reason you can&apos;t work.</li>
-        <li><b>On shift:</b> clock-in and clock-out photos, check calls, patrols, incident reports, panic alerts and messages with the office.</li>
+        <li><b>On shift:</b> clock-in and clock-out photos, check calls, patrols, incident reports, panic and fall alerts and messages with the office.</li>
       </ul>
 
       <H>Your camera and location</H>
       <p>
         The app uses your camera only when you take a photo or scan a checkpoint. It uses your location only when you clock in or out, do a patrol
-        or press the panic button. It doesn&apos;t follow you between those times or when the app is closed.
+        or a panic or fall alert is sent. It doesn&apos;t follow you between those times or when the app is closed. If you turn on fall detection, the app
+        also reads your phone&apos;s movement while it&apos;s on. Your movement stays on your phone and isn&apos;t saved.
       </p>
 
       <H>Why we use it</H>
